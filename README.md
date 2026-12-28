@@ -393,7 +393,8 @@ is extracted with the helpers, constants and imports it uses, and findings point
 
 `--static-only` runs just the static rules. The file is parsed, never imported or run, so it works on code that has
 no `generate_signals` and imports libraries the sandbox does not allow: freqtrade strategies, research scripts,
-notebooks. It needs no data and also works on Windows.
+notebooks. It needs no data and also works on Windows. See the [static rule reference](docs/rules.md)
+for the rule IDs, severities and descriptions.
 
 ```bash
 backtest-leak-auditor --static-only --fail-on warning "user_data/strategies/**/*.py"
