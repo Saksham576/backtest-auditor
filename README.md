@@ -376,6 +376,8 @@ Examples (`examples/`, all in the test suite): `backtrader_leaky.py` reads `self
 fails at 6/6 cut dates (Sharpe 4.22), the static rule `future_bar_index` flags line 23, and Quick fix rewrites
 `[1]` → `[0]` (Sharpe 0.27, clean); `backtrader_clean.py` (SMA crossover) passes. `vectorbt_leaky.py` (entries
 use `close.shift(-1)`, Sharpe 6.55) fails; `vectorbt_clean.py` (RSI `get_signals(close)`) passes.
+[`vectorbt_stops.py`](examples/vectorbt_stops.py) uses an MA crossover with a 5% stop-loss and a 10% take-profit.
+Run it with `backtest-leak-auditor examples/vectorbt_stops.py`. The auditor supplies its own panel to the script.
 The dynamic localizer cannot see inside the stubs, so when its trace ends at the wrapper call the report points
 at the static look-ahead finding in your lines instead and says so.
 
