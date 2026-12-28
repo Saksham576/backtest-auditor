@@ -311,19 +311,21 @@ def _one_window(window, name):
 
 
 class _IndResult:
-    def __init__(self, name, frame):
+    def __init__(self, name, frame, **outputs):
         self.bta_name = name
+        self.bta_outputs = (name, *outputs)
         setattr(self, name, frame)
+        for output, value in outputs.items():
+            setattr(self, output, value)
 
     def __getattr__(self, attr):
-        n = self.__dict__.get("bta_name", "")
-        f = self.__dict__.get(n)
-        if f is not None and attr.startswith(n + "_"):
-            op = attr[len(n) + 1:]
+        output, _, op = attr.partition("_")
+        if output in self.__dict__.get("bta_outputs", ()):
+            frame = self.__dict__[output]
             ops = {"crossed_above": _crossed_above, "crossed_below": _crossed_below,
                    "above": lambda a, b: a > b, "below": lambda a, b: a < b}
             if op in ops:
-                return lambda other, **k: ops[op](f, _ind_value(other))
+                return lambda other, **k: ops[op](frame, _ind_value(other))
         raise AttributeError(f"vectorbt indicator attribute '{attr}' is not supported by the Backtest Auditor stub")
 
 
@@ -355,6 +357,30 @@ class _RSI:
         else:
             up, dn = up.rolling(w).mean(), dn.rolling(w).mean()
         return _IndResult("rsi", 100 - 100 / (1 + up / dn))
+
+
+class _BBANDS:
+    @staticmethod
+    def run(close, window=20, alpha=2):
+        window = _one_window(window, "BBANDS")
+        rolling = _ind_value(close).rolling(window)
+        middle = rolling.mean()
+        width = alpha * rolling.std(ddof=0)
+        return _IndResult("middle", middle, upper=middle + width, lower=middle - width)
+
+
+class _MACD:
+    @staticmethod
+    def run(close, fast_window=12, slow_window=26, signal_window=9):
+        fast_window = _one_window(fast_window, "MACD")
+        slow_window = _one_window(slow_window, "MACD")
+        signal_window = _one_window(signal_window, "MACD")
+        close = _ind_value(close)
+        fast = close.ewm(span=fast_window, adjust=False, min_periods=fast_window).mean()
+        slow = close.ewm(span=slow_window, adjust=False, min_periods=slow_window).mean()
+        macd = fast - slow
+        signal = macd.ewm(span=signal_window, adjust=False, min_periods=signal_window).mean()
+        return _IndResult("macd", macd, signal=signal, hist=macd - signal)
 
 
 class _YFData:
@@ -985,6 +1011,7 @@ def build_modules():
     vbt = types.ModuleType("vectorbt")
     vbt.Portfolio = _Portfolio
     vbt.MA, vbt.RSI, vbt.YFData = _MA, _RSI, _YFData
+    vbt.BBANDS, vbt.MACD = _BBANDS, _MACD
     _register_accessor()
 
     bt = types.ModuleType("backtrader")

@@ -137,6 +137,36 @@ def test_vbt_stub_indicators_and_unsupported(small_panel):
     assert not r.ok and "parameter sweep" in r.error
 
 
+@pytest.fixture
+def vbt_stub(monkeypatch):
+    monkeypatch.setattr(stubs, "_register_accessor", lambda: None)
+    return stubs.build_modules()["vectorbt"]
+
+
+def test_vbt_stub_bbands(vbt_stub):
+    close = pd.Series([10.0, 14.0, 10.0, 14.0])
+    bands = vbt_stub.BBANDS.run(close, window=2, alpha=0.5)
+    pd.testing.assert_series_equal(bands.middle, pd.Series([np.nan, 12.0, 12.0, 12.0]))
+    pd.testing.assert_series_equal(bands.upper, pd.Series([np.nan, 13.0, 13.0, 13.0]))
+    pd.testing.assert_series_equal(bands.lower, pd.Series([np.nan, 11.0, 11.0, 11.0]))
+    assert bands.upper_crossed_below(close).tolist() == [False, False, False, True]
+    assert bands.lower_above(close).tolist() == [False, False, True, False]
+    with pytest.raises(NotImplementedError, match="parameter sweep"):
+        vbt_stub.BBANDS.run(close, window=[2, 3])
+
+
+def test_vbt_stub_macd(vbt_stub):
+    close = pd.Series([1.0, 3.0, 9.0, 0.0])
+    result = vbt_stub.MACD.run(close, fast_window=2, slow_window=3, signal_window=2)
+    pd.testing.assert_series_equal(result.macd, pd.Series([np.nan, np.nan, 23 / 18, -53 / 108]))
+    pd.testing.assert_series_equal(result.signal, pd.Series([np.nan, np.nan, np.nan, 8 / 81]))
+    pd.testing.assert_series_equal(result.hist, pd.Series([np.nan, np.nan, np.nan, -191 / 324]))
+    assert result.macd_crossed_below(0).tolist() == [False, False, False, True]
+    assert result.hist_below(0).tolist() == [False, False, False, True]
+    with pytest.raises(NotImplementedError, match="parameter sweep"):
+        vbt_stub.MACD.run(close, signal_window=[2, 3])
+
+
 # ------------------------------------------------------------------------------------------- backtrader stub
 BT_HEAD = "import backtrader as bt\n\n"
 
