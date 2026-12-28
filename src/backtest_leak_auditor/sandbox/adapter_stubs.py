@@ -97,10 +97,65 @@ def positions_from_events(entries, exits, close):
     return ev.ffill().fillna(0.0)
 
 
-def entries_exits_to_weights(entries, exits, close, short_entries=None, short_exits=None, direction=None):
+def positions_with_stops(entries, exits, close, sl_stop=None, tp_stop=None, short=False):
+    """The same state machine with a fixed stop-loss / take-profit, both fractions of the entry price.
+
+    The entry price is the close of the entry bar. From the next bar on, the position is closed on the first bar whose
+    close is at or beyond a stop level (below entry * (1 - sl_stop) or above entry * (1 + tp_stop) for a long; the
+    mirror for a short). Only closes up to that bar are used, so the stops cannot read the future. A stop exit and an
+    entry signal on the same bar do not re-enter; the next entry signal does. Bars without a price never trigger."""
+    e = _align(_as_frame(entries, close, "entries"), close).fillna(False).astype(bool).to_numpy()
+    x = _align(_as_frame(exits, close, "exits"), close).fillna(False).astype(bool).to_numpy()
+    c = close.to_numpy(dtype=float)
+    pos = np.zeros(c.shape)
+    sl = float(sl_stop) if sl_stop is not None else None
+    tp = float(tp_stop) if tp_stop is not None else None
+    for j in range(c.shape[1]):
+        held, entry = False, np.nan
+        for t in range(c.shape[0]):
+            px = c[t, j]
+            if held:
+                stopped = False
+                if not np.isnan(px) and entry > 0:
+                    r = px / entry - 1.0
+                    if short:
+                        r = -r
+                    stopped = (sl is not None and r <= -sl) or (tp is not None and r >= tp)
+                if stopped or (x[t, j] and not e[t, j]):
+                    held = False
+                    pos[t, j] = 0.0
+                    continue
+                pos[t, j] = 1.0
+            elif e[t, j] and not x[t, j] and not np.isnan(px):
+                held, entry = True, px
+                pos[t, j] = 1.0
+    out = pd.DataFrame(pos, index=close.index, columns=close.columns)
+    return -out if short else out
+
+
+def _stop_value(name, v):
+    if v is None:
+        return None
+    if isinstance(v, bool) or not isinstance(v, (int, float, np.floating, np.integer)):
+        _unsupported(f"from_signals({name}=<{type(v).__name__}>)", "use one fixed fraction, e.g. 0.05")
+    v = float(v)
+    if not np.isfinite(v) or v <= 0:
+        _unsupported(f"from_signals({name}={v})", "the stop must be a positive fraction, e.g. 0.05")
+    return v
+
+
+def entries_exits_to_weights(entries, exits, close, short_entries=None, short_exits=None, direction=None,
+                             sl_stop=None, tp_stop=None):
     direction = (direction or "longonly")
     if isinstance(direction, str):
         direction = direction.lower().replace("_", "")
+    if sl_stop is not None or tp_stop is not None:
+        if short_entries is not None or direction in ("both", 2):
+            _unsupported("from_signals stops with short_entries or direction='both'",
+                         "use stops with a long-only or short-only strategy")
+        if direction in ("longonly", 0, "shortonly", 1):
+            short = direction in ("shortonly", 1)
+            return signals_to_weights(positions_with_stops(entries, exits, close, sl_stop, tp_stop, short), close)
     if direction in ("longonly", 0):
         pos = positions_from_events(entries, exits, close)
         if short_entries is not None:
@@ -132,7 +187,8 @@ def to_weights(out, data):
         raise TypeError("the strategy returned None and never called vbt.Portfolio.from_signals")
     if isinstance(out, dict) and "entries" in out:
         return entries_exits_to_weights(out["entries"], out.get("exits"), close, out.get("short_entries"),
-                                        out.get("short_exits"), out.get("direction"))
+                                        out.get("short_exits"), out.get("direction"), sl_stop=out.get("sl_stop"),
+                                        tp_stop=out.get("tp_stop"))
     if isinstance(out, (tuple, list)) and len(out) in (2, 4) and all(
             isinstance(v, (pd.DataFrame, pd.Series)) for v in out):
         return entries_exits_to_weights(*out, close=close) if len(out) == 2 else \
@@ -175,7 +231,7 @@ class _Ignored:
 
 IGNORED = _Ignored()
 
-_VBT_UNSUPPORTED_KW = {"sl_stop", "sl_trail", "tp_stop", "ts_stop", "size", "size_type", "accumulate",
+_VBT_UNSUPPORTED_KW = {"sl_trail", "ts_stop", "size", "size_type", "accumulate",
                        "upon_long_conflict", "upon_short_conflict", "upon_dir_conflict", "upon_opposite_entry",
                        "adjust_sl_func_nb", "signal_func_nb", "max_size", "min_size", "stop_entry_price",
                        "stop_exit_price", "delta_format", "time_delta_format", "td_stop", "dt_stop"}
@@ -184,8 +240,9 @@ _VBT_UNSUPPORTED_KW = {"sl_stop", "sl_trail", "tp_stop", "ts_stop", "size", "siz
 class VbtPortfolio:
     """What ``vbt.Portfolio.from_signals`` returns here: the captured signals. Reporting methods are no-ops."""
 
-    def __init__(self, close, entries, exits, short_entries, short_exits, direction):
+    def __init__(self, close, entries, exits, short_entries, short_exits, direction, sl_stop=None, tp_stop=None):
         self.bta_args = (entries, exits, short_entries, short_exits, direction)
+        self.bta_stops = (sl_stop, tp_stop)
 
     def weights(self, close):
         e, x, se, sx, d = self.bta_args
@@ -193,10 +250,11 @@ class VbtPortfolio:
             raise TypeError("vbt.Portfolio.from_signals was called without entries")
         if x is None:
             x = pd.DataFrame(False, index=close.index, columns=close.columns)
-        return entries_exits_to_weights(e, x, close, se, sx, d)
+        sl, tp = self.bta_stops
+        return entries_exits_to_weights(e, x, close, se, sx, d, sl_stop=sl, tp_stop=tp)
 
     def __getattr__(self, name):
-        if name.startswith("_") or name == "bta_args":
+        if name.startswith("_") or name in ("bta_args", "bta_stops"):
             raise AttributeError(name)
         return IGNORED
 
@@ -204,7 +262,8 @@ class VbtPortfolio:
 class _Portfolio:
     @classmethod
     def from_signals(cls, close=None, entries=None, exits=None, short_entries=None, short_exits=None,
-                     direction=None, **kw):
+                     direction=None, sl_stop=None, tp_stop=None, **kw):
+        sl_stop, tp_stop = _stop_value("sl_stop", sl_stop), _stop_value("tp_stop", tp_stop)
         bad = sorted(k for k, v in kw.items() if k in _VBT_UNSUPPORTED_KW and v is not None)
         if bad:
             _unsupported(f"from_signals({', '.join(bad)}=...)", "stops and custom sizing change the position path; "
@@ -212,7 +271,10 @@ class _Portfolio:
         if kw:
             _STATE["notes"].add("vectorbt: from_signals options " + ", ".join(sorted(kw)) +
                                 " ignored (the auditor applies its own execution lag and costs)")
-        pf = VbtPortfolio(close, entries, exits, short_entries, short_exits, direction)
+        if sl_stop is not None or tp_stop is not None:
+            _STATE["notes"].add("vectorbt: sl_stop / tp_stop modelled as fixed fractions of the entry close, checked "
+                                "on each later close")
+        pf = VbtPortfolio(close, entries, exits, short_entries, short_exits, direction, sl_stop, tp_stop)
         _STATE["captures"].append(pf)
         return pf
 
@@ -901,9 +963,11 @@ def run_backtrader(cls, data):
     return pd.DataFrame(W, index=close.index, columns=close.columns)
 
 
-def vbt_module_result(entries, exits, short_entries=None, short_exits=None, direction=None):
+def vbt_module_result(entries, exits, short_entries=None, short_exits=None, direction=None, sl_stop=None,
+                      tp_stop=None):
     return {"entries": entries, "exits": exits, "short_entries": short_entries, "short_exits": short_exits,
-            "direction": direction}
+            "direction": direction, "sl_stop": _stop_value("sl_stop", sl_stop),
+            "tp_stop": _stop_value("tp_stop", tp_stop)}
 
 
 def notes():
