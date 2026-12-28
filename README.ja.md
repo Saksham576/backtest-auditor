@@ -95,7 +95,7 @@ backtest-leak-auditor strategy.py --report audit.html        # self-contained HT
 - 約定遅延・Deflated Sharpe Ratio（DSR）・妥当性チェック（Plausibility）のしきい値はヒューリスティックであり、コード上で調整可能です。
 - vectorbt / backtrader アダプターは本体のライブラリではなく軽量なスタブ実装です。以下は未対応です（サイレントに無視せず、明示的な「未対応」エラーで停止します）：
   - **backtrader**: ブローカーの現金・評価額、Sizer、Analyzer、Observer、Limit / Stop / Bracket 注文、`cancel`、1 戦略内での複数データフィード（1 銘柄ずつ独立して再生するため、`next()` 内のペア取引やクロスセクション計算は表現不可）、カスタム `bt.Indicator` クラス、対応一覧外のインジケーター
-  - **vectorbt**: ストップ注文（`sl_stop`, `tp_stop`）、カスタムサイジング、`from_orders` / `from_order_func`、パラメータスイープ（ウィンドウ長のリスト指定）
+  - **vectorbt**: トレーリング・時間ストップ（`sl_trail`, `ts_stop`, `td_stop`, `dt_stop`）、`direction='both'` や `short_entries` と組み合わせたストップ、カスタムサイジング、`from_orders` / `from_order_func`、パラメータスイープ（ウィンドウ長のリスト指定）
   - また `start()`, `stop()`, `notify_trade()` は呼び出されません。Cerebro 設定や vectorbt 側の手数料・現金設定は無視され、監査エンジン独自の次バー約定・コストモデルと等ウェイト変換が適用されるため、元ライブラリと損益指標は一致しません（リーク検出自体はこの変換に依存しません）。
 - Jupyter Notebook のフル監査には `generate_signals` を定義したセルが必要です（`--static-only` は任意の Notebook を検査可能）。戦略フォーマットアダプターは `.py` ファイルと貼り付けコードに適用されます。
 - import 文の直後に空行なしで最初の文が続くモジュールレベルの vectorbt スクリプトは、ラッパー挿入時に 1 行ずれるため、動的ローカライズと Quick fix が自動的に無効化されます。

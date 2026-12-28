@@ -2,6 +2,14 @@
 
 All notable changes to this project are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- vectorbt adapter: `from_signals(..., sl_stop=..., tp_stop=...)` with fixed fractions. The position closes on the
+  first later close at or beyond the stop, measured from the entry close, using only closes up to that bar.
+  Long-only and short-only; trailing and time stops, and stops with `direction='both'` or `short_entries`, still fail
+  with a clear "not supported" message. (#7)
+
 ## [0.4.0] - 2026-12-26
 
 ### Added

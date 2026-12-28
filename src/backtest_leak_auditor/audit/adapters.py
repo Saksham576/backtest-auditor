@@ -259,7 +259,7 @@ def _module_wrap(code: str, tree: ast.Module) -> tuple[str, int]:
         args = {k: v for k, v in zip(("close", "entries", "exits"), call.args)}
         args.update({k.arg: k.value for k in call.keywords if k.arg})
         parts = [ast.get_source_segment(code, args[k]) for k in ("entries", "exits") if k in args]
-        extra = [f"{k}={ast.get_source_segment(code, args[k])}" for k in ("short_entries", "short_exits", "direction")
+        extra = [f"{k}={ast.get_source_segment(code, args[k])}" for k in ("short_entries", "short_exits", "direction", "sl_stop", "tp_stop")
                  if k in args]
         if len(parts) == 2 and all(p and "\n" not in p for p in parts + extra):
             ret = "return bta_adapter.vbt_module_result(" + ", ".join(parts + extra) + ")"

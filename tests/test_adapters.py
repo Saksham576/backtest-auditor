@@ -129,9 +129,9 @@ def test_vbt_stub_indicators_and_unsupported(small_panel):
     assert r.ok, r.error
     assert r.outputs[0].abs().sum(axis=1).max() > 0.99
     assert any("init_cash" in n for n in r.notes)
-    bad = ok.replace("init_cash=1000", "sl_stop=0.05")
+    bad = ok.replace("init_cash=1000", "sl_trail=0.05")
     r = run_strategy(adapt(bad).code, [small_panel])
-    assert not r.ok and "sl_stop" in r.error and "not supported" in r.error
+    assert not r.ok and "sl_trail" in r.error and "not supported" in r.error
     sweep = ok.replace("vbt.MA.run(close, 5)", "vbt.MA.run(close, [5, 10])")
     r = run_strategy(adapt(sweep).code, [small_panel])
     assert not r.ok and "parameter sweep" in r.error
@@ -267,3 +267,81 @@ def test_agent_loop_on_adapted_backtrader(panel):
                            summarize=False, quick_fix=True)
     assert trace.final_status == "clean"
     assert trace.iterations[0].user_code and trace.iterations[-1].source == "quick_fix"
+
+
+# ------------------------------------------------------------------------------------------- vectorbt stops (#7)
+def _col(vals):
+    return pd.DataFrame({"A": vals}, index=pd.date_range("2024-01-01", periods=len(vals), freq="B"))
+
+
+def test_stop_loss_and_take_profit_state_machine():
+    close = _col([100, 101, 94, 95, 96, 120, 100, 100])
+    e = _col([1, 0, 0, 1, 0, 0, 0, 0]).astype(bool)
+    x = _col([0] * 8).astype(bool)
+    sl = stubs.positions_with_stops(e, x, close, sl_stop=0.05)["A"].tolist()
+    assert sl == [1, 1, 0, 1, 1, 1, 1, 1]            # 94 <= 95 stops on bar 2; re-entry on the next entry signal
+    tp = stubs.positions_with_stops(e, x, close, tp_stop=0.1)["A"].tolist()
+    assert tp == [1, 1, 1, 1, 1, 0, 0, 0]            # 120 >= 110 takes profit on bar 5 (entry still the bar-0 close)
+    both = stubs.positions_with_stops(e, x, close, sl_stop=0.05, tp_stop=0.1)["A"].tolist()
+    assert both == [1, 1, 0, 1, 1, 0, 0, 0]          # second entry at 95: 120 >= 104.5 takes profit on bar 5
+
+
+def test_stop_and_entry_on_same_bar_do_not_reenter_and_nan_never_triggers():
+    close = _col([100, np.nan, 90, 100])
+    e = _col([1, 0, 1, 0]).astype(bool)
+    x = _col([0, 0, 0, 0]).astype(bool)
+    assert stubs.positions_with_stops(e, x, close, sl_stop=0.05)["A"].tolist() == [1, 1, 0, 0]
+
+
+def test_short_stops_mirror_long():
+    close = _col([100, 99, 106, 100])
+    e = _col([1, 0, 0, 0]).astype(bool)
+    x = _col([0, 0, 0, 0]).astype(bool)
+    assert stubs.positions_with_stops(e, x, close, sl_stop=0.05, short=True)["A"].tolist() == [-1, -1, 0, 0]
+    assert stubs.positions_with_stops(e, x, close, tp_stop=0.01, short=True)["A"].tolist() == [-1, 0, 0, 0]
+
+
+def test_stops_never_read_the_future():
+    rng = np.random.default_rng(3)
+    close = pd.DataFrame(100 * np.exp(np.cumsum(rng.normal(0, 0.02, (300, 3)), axis=0)),
+                         index=pd.date_range("2024-01-01", periods=300, freq="B"), columns=list("ABC"))
+    e = close > close.rolling(10).mean()
+    x = close < close.rolling(30).mean()
+    base = stubs.positions_with_stops(e, x, close, sl_stop=0.03, tp_stop=0.08)
+    cut = 150
+    scrambled = close.copy()
+    scrambled.iloc[cut + 1:] = scrambled.iloc[cut + 1:].sample(frac=1, random_state=1).to_numpy()
+    e2 = scrambled > scrambled.rolling(10).mean()
+    x2 = scrambled < scrambled.rolling(30).mean()
+    again = stubs.positions_with_stops(e2, x2, scrambled, sl_stop=0.03, tp_stop=0.08)
+    pd.testing.assert_frame_equal(base.iloc[:cut + 1], again.iloc[:cut + 1])
+
+
+VBT_STOPS = ("import vectorbt as vbt\n\nclose = vbt.YFData.download('SPY').get('Close')\n"
+             "fast = vbt.MA.run(close, 10)\nslow = vbt.MA.run(close, 30)\n"
+             "entries = fast.ma_crossed_above(slow)\nexits = fast.ma_crossed_below(slow)\n"
+             "pf = vbt.Portfolio.from_signals(close, entries, exits, sl_stop=0.05, tp_stop=0.15)\n")
+
+
+def test_vbt_from_signals_accepts_fixed_stops(small_panel):
+    r = run_strategy(adapt(VBT_STOPS).code, [small_panel])
+    assert r.ok, r.error
+    assert any("sl_stop" in n for n in r.notes)
+    plain = run_strategy(adapt(VBT_STOPS.replace(", sl_stop=0.05, tp_stop=0.15", "")).code, [small_panel])
+    assert plain.ok and not r.outputs[0].equals(plain.outputs[0])     # the stops change the position path
+    for bad, msg in [("sl_stop=-0.05", "positive"), ("sl_stop=close", "one fixed fraction")]:
+        rb = run_strategy(adapt(VBT_STOPS.replace("sl_stop=0.05", bad)).code, [small_panel])
+        assert not rb.ok and msg in rb.error
+    both = VBT_STOPS.replace("tp_stop=0.15)", "tp_stop=0.15, direction='both')")
+    rb = run_strategy(adapt(both).code, [small_panel])
+    assert not rb.ok and "direction='both'" in rb.error
+
+
+def test_vbt_stop_from_full_sample_volatility_is_caught(panel):
+    # a stop sized from the whole sample's final return: a scramble after any cut date changes it
+    leaky = VBT_STOPS.replace("pf = ", "sl = float(abs(close.iloc[-1] / close.iloc[0] - 1).mean()) / 10\npf = ")
+    leaky = leaky.replace("sl_stop=0.05", "sl_stop=sl")
+    for code, should_pass in [(VBT_STOPS, True), (leaky, False)]:
+        a = adapt(code)
+        rep = run_audit(panel, SandboxExecutor(a.code), a.code, pbo=False)
+        assert _by_name(rep)["future_perturbation"].passed is should_pass
