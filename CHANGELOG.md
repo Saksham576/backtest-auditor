@@ -9,6 +9,12 @@ All notable changes to this project are listed here. Versions follow [Semantic V
   first later close at or beyond the stop, measured from the entry close, using only closes up to that bar.
   Long-only and short-only; trailing and time stops, and stops with `direction='both'` or `short_entries`, still fail
   with a clear "not supported" message. (#7)
+- vectorbt stand-in: `vbt.BBANDS.run` (middle / upper / lower) and EMA-based `vbt.MACD.run` (macd / signal / hist),
+  each with the `*_crossed_above/below` and `*_above/below` helpers on every output. (#29, thanks @shi1720)
+- `examples/vectorbt_stops.py`: an MA crossover with a 5% stop-loss and a 10% take-profit, audited in the test
+  suite. (#30, thanks @shi1720)
+- `docs/rules.md`: the static rule reference, generated from `--list-rules --format markdown` by
+  `scripts/build_rules.py`; a test fails when it is out of date. (#31, thanks @shi1720)
 
 ## [0.4.0] - 2026-12-26
 
