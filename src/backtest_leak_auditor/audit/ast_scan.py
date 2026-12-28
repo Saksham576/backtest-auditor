@@ -111,6 +111,11 @@ STATIC_RULES: dict[str, dict[str, str]] = {
         "severity": "medium",
         "description": "Negative shift/pct_change/diff building a supervised label (safe only with walk-forward fitting).",
     },
+    "shuffled_split": {
+        "severity": "medium",
+        "description": "train_test_split without shuffle=False, KFold(shuffle=True) or ShuffleSplit mixes future rows "
+                       "into the training set.",
+    },
 }
 
 
@@ -279,6 +284,7 @@ def scan_code(code: str) -> list[Finding]:
                     f"or a cross-sectional one (axis=1)."))
     out += _pandas_trap_rules(tree, snip)
     out += _scaler_rules(tree, snip)
+    out += _split_rules(tree, snip)
     out += _freqtrade_rules(tree, snip)
     out += future_bar_rules(tree, snip)
     # The generic full_sample_statistic finding is kept next to the more specific rules on purpose:
@@ -663,6 +669,46 @@ def _scaler_rules(tree: ast.AST, snip) -> list[Finding]:
                 "full_sample_scaler", node.lineno, snip(node),
                 f"{name}() rescales using statistics of the whole series, including future rows.",
                 "Use a trailing window, or fit a scaler on a past training slice only."))
+    return out
+
+
+# ----------------------------------------------------------------------------
+# scikit-learn splits that shuffle the time axis
+# ----------------------------------------------------------------------------
+SHUFFLING_FOLDS = {"KFold", "StratifiedKFold", "GroupKFold", "RepeatedKFold", "RepeatedStratifiedKFold"}
+SHUFFLE_SPLITTERS = {"ShuffleSplit", "StratifiedShuffleSplit", "GroupShuffleSplit"}
+
+
+def _is_false(node) -> bool:
+    return isinstance(node, ast.Constant) and node.value is False
+
+
+def _split_rules(tree: ast.AST, snip) -> list[Finding]:
+    """A random split of time-ordered rows trains on rows that come after the test rows."""
+    out: list[Finding] = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        name = _callee_name(node)
+        if name == "train_test_split":
+            shuffle = _kw(node, "shuffle")
+            if shuffle is None or not _is_false(shuffle):
+                out.append(_finding(
+                    "shuffled_split", node.lineno, snip(node),
+                    "train_test_split() shuffles by default, so on time-ordered rows the model trains on data "
+                    "from after the test period.",
+                    "Pass shuffle=False (the test set is then the last rows), or use "
+                    "sklearn.model_selection.TimeSeriesSplit."))
+        elif name in SHUFFLING_FOLDS and _is_true(_kw(node, "shuffle")):
+            out.append(_finding(
+                "shuffled_split", node.lineno, snip(node),
+                f"{name}(shuffle=True) puts later rows into the training folds of earlier test rows.",
+                "Use sklearn.model_selection.TimeSeriesSplit (optionally with gap=) for time-ordered data."))
+        elif name in SHUFFLE_SPLITTERS:
+            out.append(_finding(
+                "shuffled_split", node.lineno, snip(node),
+                f"{name}() draws random train/test rows, so the model trains on data from after the test rows.",
+                "Use sklearn.model_selection.TimeSeriesSplit for time-ordered data."))
     return out
 
 

@@ -224,6 +224,7 @@ def test_static_rules_catalog_matches_scan_code():
         "x = close.mean()",
         "from sklearn.preprocessing import StandardScaler\nx = StandardScaler().fit_transform(df)",
         "y = close.shift(-1)",
+        "from sklearn.model_selection import train_test_split\na, b = train_test_split(X)",
         *[pos for _, pos, _ in CASES],
     ]
     emitted: dict[str, set[str]] = {}
@@ -237,3 +238,24 @@ def test_static_rules_catalog_matches_scan_code():
         assert meta["description"].strip()
         assert emitted[rid] == {meta["severity"]}
     assert LOOKAHEAD_RULE_IDS == set(STATIC_RULES) - {"syntax_error"}
+
+
+SPLIT_CASES = [
+    ("from sklearn.model_selection import train_test_split\nX_tr, X_te = train_test_split(X, test_size=0.2)",
+     "from sklearn.model_selection import train_test_split\nX_tr, X_te = train_test_split(X, test_size=0.2, shuffle=False)"),
+    ("from sklearn import model_selection\na, b = model_selection.train_test_split(X, shuffle=True)",
+     "from sklearn.model_selection import TimeSeriesSplit\ncv = TimeSeriesSplit(n_splits=5)"),
+    ("from sklearn.model_selection import KFold\ncv = KFold(n_splits=5, shuffle=True, random_state=0)",
+     "from sklearn.model_selection import KFold\ncv = KFold(n_splits=5)"),
+    ("from sklearn.model_selection import ShuffleSplit\ncv = ShuffleSplit(n_splits=3)",
+     "split = int(len(X) * 0.8)\nX_tr, X_te = X[:split], X[split:]"),
+]
+
+
+@pytest.mark.parametrize("pos,neg", SPLIT_CASES)
+def test_shuffled_split(pos, neg):
+    assert "shuffled_split" in rules(pos)
+    assert "shuffled_split" not in rules(neg)
+    f = next(f for f in scan_code(pos) if f.rule == "shuffled_split")
+    assert f.severity == "medium" and f.fix and f.line == 2
+    assert "shuffled_split" in LOOKAHEAD_RULE_IDS

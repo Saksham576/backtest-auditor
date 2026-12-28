@@ -15,6 +15,9 @@ All notable changes to this project are listed here. Versions follow [Semantic V
   suite. (#30, thanks @shi1720)
 - `docs/rules.md`: the static rule reference, generated from `--list-rules --format markdown` by
   `scripts/build_rules.py`; a test fails when it is out of date. (#31, thanks @shi1720)
+- Static rule `shuffled_split` (medium): flags `train_test_split()` without `shuffle=False`,
+  `KFold(shuffle=True)`-style folds and `ShuffleSplit`, which put rows from after the test period into the training
+  set of a time-ordered model. Splits by position (`X[:n]`, `X[n:]`) and `TimeSeriesSplit` are not flagged.
 
 ## [0.4.0] - 2026-12-26
 
