@@ -205,7 +205,8 @@ def test_backtrader_static_rule_and_examples():
 
 # ------------------------------------------------------------------------------------------- full audits
 @pytest.mark.parametrize("name,leaky", [("backtrader_leaky.py", True), ("backtrader_clean.py", False),
-                                        ("vectorbt_leaky.py", True), ("vectorbt_clean.py", False)])
+                                        ("vectorbt_leaky.py", True), ("vectorbt_clean.py", False),
+                                        ("vectorbt_stops.py", False)])
 def test_examples_audit(panel, name, leaky):
     a = adapt(_code(name))
     t0 = time.time()
