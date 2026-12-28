@@ -15,7 +15,7 @@
 | `time_axis_demean` | medium | X - X.mean() or X.sub(X.mean(), axis=1) normalises rows with a full-sample column statistic. |
 | `full_sample_imputation` | medium | fillna(X.mean()/median()) imputes gaps with a statistic of the whole sample. |
 | `resample_start_label` | medium | Start-labelled resample (e.g. 'MS', '1h') carries end-of-bin values onto the bin start. |
-| `period_transform` | medium | groupby(<period>).transform(...) broadcasts full-period aggregates onto earlier rows. |
+| `period_transform` | medium | groupby(&lt;period&gt;).transform(...) broadcasts full-period aggregates onto earlier rows. |
 | `reversed_time_window` | medium | Order-sensitive window or shift on a newest-first (reversed) time index reads the future. |
 | `pooled_quantile` | medium | pd.qcut() / .quantile() / .median() on a stacked panel pools breakpoints across all dates. |
 | `full_sample_scaler` | medium | scikit-learn scaler fitted on an unsliced series learns statistics from future rows. |
