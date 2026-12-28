@@ -30,6 +30,7 @@ import os
 import sys
 import time
 from dataclasses import dataclass, field
+from html import escape
 from pathlib import Path
 
 
@@ -797,7 +798,8 @@ def render_rules(fmt: str = "text") -> str:
     if fmt == "markdown":
         out = ["| Rule | Severity | Description |", "|---|---|---|"]
         for rid, meta in STATIC_RULES.items():
-            out.append(f"| `{rid}` | {meta['severity']} | {_md_escape(meta['description'])} |")
+            description = _md_escape(escape(meta["description"], quote=False))
+            out.append(f"| `{rid}` | {meta['severity']} | {description} |")
         return "\n".join(out) + "\n"
     width = max(len(rid) for rid in STATIC_RULES)
     return "\n".join(f"{rid:<{width}}  {meta['severity']:<8}  {meta['description']}"

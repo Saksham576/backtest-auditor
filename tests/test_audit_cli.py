@@ -302,6 +302,7 @@ def test_list_rules_text_and_json(capsys):
     md = capsys.readouterr().out
     assert "| Rule | Severity | Description |" in md
     assert "`negative_shift`" in md
+    assert "groupby(&lt;period&gt;).transform(...)" in md
 
 
 def test_list_rules_works_on_windows_and_missing_paths_errors(monkeypatch, capsys):
