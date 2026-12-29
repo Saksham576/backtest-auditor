@@ -640,6 +640,17 @@ def _ind_rsi(data, *args, **kw):
     return Line(rsi, src.cur, mp)
 
 
+def _wma_vals(s, p):
+    vals = s.to_numpy(dtype=float)
+    out = np.full(len(vals), NAN)
+    if len(vals) < p:
+        return out
+    weights = np.arange(1.0, p + 1.0)
+    windows = np.lib.stride_tricks.sliding_window_view(vals, p)
+    out[p - 1:] = windows @ weights / (p * (p + 1) / 2.0)
+    return out
+
+
 def _rolling(name, fn, default):
     def ind(data, *args, **kw):
         src = _src(data)
@@ -671,6 +682,9 @@ def _no_kw(kw, name, ignorable=()):
 _INDICATORS = {
     "SMA": _ind_sma, "SimpleMovingAverage": _ind_sma, "MovingAverageSimple": _ind_sma,
     "EMA": _ind_ema, "ExponentialMovingAverage": _ind_ema, "MovingAverageExponential": _ind_ema,
+    "WMA": _rolling("WMA", _wma_vals, 30),
+    "WeightedMovingAverage": _rolling("WeightedMovingAverage", _wma_vals, 30),
+    "MovingAverageWeighted": _rolling("MovingAverageWeighted", _wma_vals, 30),
     "RSI": _ind_rsi, "RelativeStrengthIndex": _ind_rsi, "RSI_SMMA": _ind_rsi,
     "Highest": _rolling("Highest", lambda s, p: s.rolling(p).max().to_numpy(), 30),
     "MaxN": _rolling("MaxN", lambda s, p: s.rolling(p).max().to_numpy(), 30),
