@@ -7,6 +7,8 @@ All notable changes to this project are listed here. Versions follow [Semantic V
 ### Added
 - Static rule `forward_asof_merge` (high): flags `merge_asof(direction='forward')` or `'nearest'`, which can
   join a row from after time t onto row t. The default and `direction='backward'` are not flagged. (#40, #42, thanks @arry043)
+- `--ignore RULE[,RULE]` switches static rules off for the whole run (repeatable). Unknown ids and `syntax_error`
+  are rejected; JSON reports list them under `ignored_rules`, and the text header names them.
 
 ## [0.5.0] - 2026-12-29
 

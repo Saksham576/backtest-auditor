@@ -88,3 +88,33 @@ def test_static_only_runs_on_windows(tmp_path, monkeypatch, capsys):
     p = _write(tmp_path, "s.py", "x = close.shift(-1)\n")
     assert audit_cli.main([str(p), "--static-only"]) == 1
     assert "negative_shift" in capsys.readouterr().out
+
+
+def test_ignore_switches_rules_off_for_the_run(tmp_path, capsys):
+    p = _write(tmp_path, "strategy.py", FREQTRADE_LIKE)
+    code = audit_cli.main([str(p), "--static-only", "--format", "json", "--fail-on", "warning",
+                           "--ignore", "full_sample_statistic", "--ignore", "full_sample_scaler,time_axis_demean"])
+    rep = json.loads(capsys.readouterr().out)
+    assert rep["ignored_rules"] == ["full_sample_scaler", "full_sample_statistic", "time_axis_demean"]
+    assert code == 0 and rep["files"][0]["static_findings"] == []
+
+
+def test_ignore_rejects_unknown_and_syntax_error_ids(tmp_path, capsys):
+    p = _write(tmp_path, "strategy.py", FREQTRADE_LIKE)
+    for bad in ("no_such_rule", "syntax_error"):
+        try:
+            audit_cli.main([str(p), "--static-only", "--ignore", bad])
+        except SystemExit as e:
+            assert e.code == 2
+        else:
+            raise AssertionError(f"--ignore {bad} was accepted")
+        assert bad in capsys.readouterr().err
+
+
+def test_ignore_is_reset_on_the_next_run(tmp_path, capsys):
+    p = _write(tmp_path, "strategy.py", FREQTRADE_LIKE)
+    audit_cli.main([str(p), "--static-only", "--ignore", "full_sample_statistic"])
+    capsys.readouterr()
+    audit_cli.main([str(p), "--static-only", "--format", "json"])
+    rules = {f["rule"] for f in json.loads(capsys.readouterr().out)["files"][0]["static_findings"]}
+    assert "full_sample_statistic" in rules

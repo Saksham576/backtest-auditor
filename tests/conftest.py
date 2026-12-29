@@ -21,3 +21,12 @@ def panel():
 def small_panel():
     from backtest_leak_auditor.data import generate_panel
     return generate_panel(n_tickers=20, years=3, n_delisted=4, n_ipo=3)
+
+
+@pytest.fixture(autouse=True)
+def _no_ignored_rules():
+    """--ignore switches rules off process-wide; never let one test's setting leak into the next."""
+    from backtest_leak_auditor.audit.ast_scan import set_ignored_rules
+    set_ignored_rules([])
+    yield
+    set_ignored_rules([])

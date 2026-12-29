@@ -39,7 +39,7 @@ import warnings  # noqa: E402
 warnings.filterwarnings("ignore", category=FutureWarning)
 
 from backtest_leak_auditor import __version__  # noqa: E402
-from backtest_leak_auditor.audit.ast_scan import STATIC_RULES, scan_code  # noqa: E402
+from backtest_leak_auditor.audit.ast_scan import STATIC_RULES, ignored_rules, scan_code, set_ignored_rules  # noqa: E402
 from backtest_leak_auditor.audit.leak_tests import SEVERITY_ORDER, run_audit  # noqa: E402
 from backtest_leak_auditor.sandbox.runner import SandboxError, SandboxExecutor, check_policy  # noqa: E402
 from backtest_leak_auditor.notebook import extract_strategy  # noqa: E402
@@ -546,7 +546,8 @@ def _quick_fix_text(r: FileResult) -> list[str]:
 
 
 def render_text(results: list[FileResult], fail_on: str, data_desc: str) -> str:
-    out = [f"{TOOL_NAME} {TOOL_VERSION}  |  data: {data_desc}  |  fail-on: {fail_on}", ""]
+    ign = f"  |  ignored rules: {', '.join(ignored_rules())}" if ignored_rules() else ""
+    out = [f"{TOOL_NAME} {TOOL_VERSION}  |  data: {data_desc}  |  fail-on: {fail_on}{ign}", ""]
     for r in results:
         bad = r.fails_threshold(fail_on)
         out.append("=" * 78)
@@ -642,6 +643,7 @@ def render_markdown(results: list[FileResult], fail_on: str, data_desc: str) -> 
 
 def render_json(results: list[FileResult], fail_on: str, data_desc: str) -> str:
     return json.dumps({"tool": TOOL_NAME, "version": TOOL_VERSION, "data": data_desc, "fail_on": fail_on,
+                       "ignored_rules": ignored_rules(),
                        "passed": not any(r.fails_threshold(fail_on) for r in results),
                        "files": [r.to_dict(fail_on) for r in results]}, indent=2, default=str) + "\n"
 
@@ -833,6 +835,10 @@ def build_parser() -> argparse.ArgumentParser:
                     help="run only the static rules: the code is parsed, never executed, so any Python file or "
                          "notebook works (freqtrade strategies, research scripts) without generate_signals; "
                          "findings are medium or worse, so combine with --fail-on warning to fail on any finding")
+    ap.add_argument("--ignore", action="append", default=[], metavar="RULE[,RULE]",
+                    help="switch off static rules for the whole run, e.g. --ignore full_sample_statistic,"
+                         "shuffled_split (repeatable; ids from --list-rules). To silence one line instead, add "
+                         "'# leak-audit: ignore[rule]' on it. The dynamic tests are not affected.")
     ap.add_argument("--seed", type=int, default=7, help="seed for perturbation cut dates")
     ap.add_argument("--n-cuts", type=int, default=6)
     ap.add_argument("--cost-bps", type=float, default=10.0)
@@ -876,6 +882,10 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if not a.paths:
         ap.error("the following arguments are required: paths")
+    try:
+        set_ignored_rules(r for opt in a.ignore for r in opt.split(","))
+    except ValueError as e:
+        ap.error(str(e))
     files, missing = expand_paths(a.paths)
     for m in missing:
         print(f"audit_cli: no such file or no match: {m}", file=sys.stderr)

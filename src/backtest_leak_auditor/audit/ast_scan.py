@@ -320,10 +320,30 @@ def scan_code(code: str) -> list[Finding]:
     silenced = suppressions(code) if "leak-audit" in code.lower() else {}
     seen, uniq = set(), []
     for f in sorted(out, key=lambda f: (f.line, f.rule)):
-        if (f.rule, f.line) not in seen and not _suppressed(f, silenced):
+        if (f.rule, f.line) not in seen and f.rule not in _IGNORED and not _suppressed(f, silenced):
             seen.add((f.rule, f.line))
             uniq.append(f)
     return uniq
+
+
+# Rules switched off for the whole run (CLI --ignore); syntax_error can never be switched off.
+_IGNORED: frozenset[str] = frozenset()
+
+
+def set_ignored_rules(rules) -> frozenset[str]:
+    """Switch static rules off for every later scan_code() call. Raises ValueError on an unknown id."""
+    global _IGNORED
+    wanted = {r.strip() for r in rules if r and r.strip()}
+    unknown = sorted(r for r in wanted if r not in STATIC_RULES or r == "syntax_error")
+    if unknown:
+        raise ValueError("unknown or non-ignorable rule id(s): " + ", ".join(unknown)
+                         + " (see --list-rules)")
+    _IGNORED = frozenset(wanted)
+    return _IGNORED
+
+
+def ignored_rules() -> list[str]:
+    return sorted(_IGNORED)
 
 
 # ``x = close.shift(-1)  # leak-audit: ignore[negative_shift]`` silences that rule on that line;

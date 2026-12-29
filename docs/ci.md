@@ -29,6 +29,7 @@ backtest-leak-auditor strat.py --fix --write --no-llm        # write the determi
 | `--fix` | off | first the deterministic Quick fix (`audit/quickfix.py`): candidate patches of the localized leak line, each re-audited; prints the unified diff (no LLM, $0). If none passes, runs `agents/loop.py` and writes `<name>.fixed.py`; that LLM step is skipped with a warning when `NEBIUS_API_KEY` is unset (`--mock-llm` = offline demo) |
 | `--write` | off | with `--fix`: also write the Quick fix to `<name>.fixed.py` |
 | `--no-quickfix` / `--no-llm` | off | with `--fix`: LLM only / Quick fix only |
+| `--ignore RULE[,RULE]` | none | switch static rules off for the whole run (repeatable; ids from `--list-rules`). To silence one checked line instead, put `# leak-audit: ignore[rule]` on it. `syntax_error` cannot be switched off, and the dynamic tests still run |
 | `--list-rules` | off | print every static AST rule id, severity and description, then exit 0 without requiring paths (supports `--format json` and `--format markdown`) |
 
 Exit codes: `0` passed, `1` a test at or above `--fail-on` failed (or the file could not run in the sandbox), `2` usage error.
