@@ -4,21 +4,30 @@ All notable changes to this project are listed here. Versions follow [Semantic V
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-29
+
 ### Added
 - Static rule `cheat_on_close` (medium): flags backtrader `set_coc(True)` and `BackBroker(coc=True)`, which fill
   at the close of the same bar whose close produced the signal. `set_coo(True)` / cheat-on-open is not flagged. (#41, #44, thanks @sarthakshetty94)
 - Static rule `forward_asof_merge` (high): flags `merge_asof(direction='forward')` or `'nearest'`, which can
   join a row from after time t onto row t. The default and `direction='backward'` are not flagged. (#40, #42, thanks @arry043)
 - `--ignore RULE[,RULE]` switches static rules off for the whole run (repeatable). Unknown ids and `syntax_error`
-  are rejected; JSON reports list them under `ignored_rules`, and the text header names them.
+  are rejected; JSON reports list them under `ignored_rules`, and the text header names them. (#46)
 - `notebooks/quickstart.ipynb`: a Colab notebook that installs the package, audits a subtle full-sample z-score leak,
-  shows the deterministic fix and runs `--static-only` on a freqtrade-style strategy. Linked from the top of the README.
+  shows the deterministic fix and runs `--static-only` on a freqtrade-style strategy. Linked from the top of the README. (#47)
+- backtrader stand-in: `bt.indicators.WMA` (`WeightedMovingAverage`, `MovingAverageWeighted`), linearly weighted moving
+  average over the last `period` bars (default 30). (#34, #50)
+- `examples/freqtrade/`: `LeakyStrategy.py` and `CleanStrategy.py` demonstrating `--static-only` checks, wired into
+  `.github/workflows/example-audit.yml` and linked from `docs/freqtrade.md`. (#35, #51)
+
+### Changed
+- GitHub Action (`@v0.6.0`) and pre-commit (`rev: v0.6.0`) examples now pin the new release.
 
 ### Fixed
 - Fewer false positives on real strategy code (see `docs/in-the-wild.md`): `full_sample_statistic` skips numbers that are
   only printed, logged, formatted, plotted or used as `date_range` bounds, and statistics inside a lambda that
   `rolling`/`expanding`/`ewm`/`resample` `.apply()` calls on each window; `centered_window` accepts a later literal
-  `.shift(k)` that covers the window's reach; `absolute_position` skips `isinstance(x.iloc[-1], ...)`.
+  `.shift(k)` that covers the window's reach; `absolute_position` skips `isinstance(x.iloc[-1], ...)`. (#49)
 
 ## [0.5.0] - 2026-12-29
 
