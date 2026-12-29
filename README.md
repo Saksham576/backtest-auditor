@@ -424,6 +424,9 @@ On [freqtrade-strategies](https://github.com/freqtrade/freqtrade-strategies) it 
 `MinMaxScaler` fitted on the whole dataframe) and nothing in the other 64 Python files under `user_data/strategies/`. Full-sample statistics
 are medium findings, so use `--fail-on warning` to fail on them.
 
+We also read every finding on three other public strategy repositories, including NostalgiaForInfinity; the false
+positives we found there are fixed, and the results are in [`docs/in-the-wild.md`](https://github.com/taku629/backtest-auditor/blob/main/docs/in-the-wild.md).
+
 A freqtrade guide (what it catches, pre-commit and Actions setup, and how it relates to `freqtrade lookahead-analysis`)
 is in [`docs/freqtrade.md`](https://github.com/taku629/backtest-auditor/blob/main/docs/freqtrade.md).
 
