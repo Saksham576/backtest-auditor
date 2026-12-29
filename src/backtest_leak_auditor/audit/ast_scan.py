@@ -61,6 +61,10 @@ STATIC_RULES: dict[str, dict[str, str]] = {
         "severity": "high",
         "description": ".bfill() / .backfill() / method='bfill'|'nearest' copies future values backwards in time.",
     },
+    "forward_asof_merge": {
+        "severity": "high",
+        "description": "merge_asof(direction='forward'|'nearest') can join a row from after time t onto row t.",
+    },
     "survivor_universe": {
         "severity": "high",
         "description": "dropna(axis=1) keeps only tickers with a complete history (survivorship bias).",
@@ -273,6 +277,15 @@ def scan_code(code: str) -> list[Finding]:
                     "interpolation", node.lineno, snip(node),
                     "interpolate() uses the next valid value to fill gaps.",
                     "Use ffill() instead of interpolation."))
+
+        if attr == "merge_asof":
+            direction = _kw(node, "direction")
+            if isinstance(direction, ast.Constant) and direction.value in ("forward", "nearest"):
+                out.append(_finding(
+                    "forward_asof_merge", node.lineno, snip(node),
+                    f"merge_asof(direction='{direction.value}') can pick a row from after time t, so data "
+                    "that was not known yet lands on row t.",
+                    "Use direction='backward' (the default) so each row only joins data known at its time."))
 
         if attr == "dropna":
             axis = _kw(node, "axis")

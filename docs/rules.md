@@ -8,6 +8,7 @@
 | `syntax_error` | critical | File could not be parsed as valid Python. |
 | `centered_window` | high | rolling(center=True) averages over future observations. |
 | `backward_fill` | high | .bfill() / .backfill() / method='bfill'\|'nearest' copies future values backwards in time. |
+| `forward_asof_merge` | high | merge_asof(direction='forward'\|'nearest') can join a row from after time t onto row t. |
 | `survivor_universe` | high | dropna(axis=1) keeps only tickers with a complete history (survivorship bias). |
 | `absolute_position` | high | Absolute .iloc/.iat row index inside a freqtrade populate_* function reads a fixed candle. |
 | `interpolation` | medium | .interpolate() uses future valid values to fill gaps. |

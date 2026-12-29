@@ -7,6 +7,8 @@ All notable changes to this project are listed here. Versions follow [Semantic V
 ## [0.5.0] - 2026-12-29
 
 ### Added
+- Static rule `forward_asof_merge` (high): flags `merge_asof(direction='forward')` or `'nearest'`, which can
+  join a row from after time t onto row t. The default and `direction='backward'` are not flagged. (#40)
 - vectorbt adapter: `from_signals(..., sl_stop=..., tp_stop=...)` with fixed fractions. The position closes on the
   first later close at or beyond the stop, measured from the entry close, using only closes up to that bar.
   Long-only and short-only; trailing and time stops, and stops with `direction='both'` or `short_entries`, still fail
