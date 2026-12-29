@@ -350,3 +350,59 @@ def test_forward_asof_merge_is_high(code):
 ])
 def test_backward_or_variable_asof_merge_is_not_flagged(code):
     assert "forward_asof_merge" not in rules(code)
+
+
+# Precision fixes found by scanning public strategy repositories (docs/in-the-wild.md).
+@pytest.mark.parametrize("code", [
+    'print(f"mean return {ret.mean():.2%}")',
+    'print("sharpe", ret.mean() / ret.std())',
+    'log.info("vol %.2f", ret.std())',
+    'logger.warning("max drawdown {}".format(dd.min()))',
+    'ax.set_ylim(0, s.max() * 1.1)',
+    'plt.axhline(ret.mean())',
+    'idx = pd.date_range(df["date"].min(), df["date"].max())',
+    'hi = high.rolling(22).apply(lambda x: x[:-1].max())',
+    'z = close.expanding(20).apply(lambda w: (w[-1] - w.mean()) / w.std())',
+])
+def test_reporting_and_window_lambdas_are_not_full_sample(code):
+    assert "full_sample_statistic" not in rules(code)
+
+
+@pytest.mark.parametrize("code", [
+    "z = (x - x.mean()) / x.std()",
+    'sig = df.query(f"close > {close.mean()}")',
+    "g = df.groupby('ticker')['close'].apply(lambda s: s / s.max())",
+    'print(x)\nz = x / x.max()',
+])
+def test_full_sample_statistic_still_flagged_outside_reports(code):
+    assert "full_sample_statistic" in rules(code)
+
+
+@pytest.mark.parametrize("code", [
+    "r = high.rolling(window=5, center=True).apply(f, raw=True).shift(2)",
+    "r = high.rolling(4, center=True).max().shift(1)",
+    "r = high.rolling(5, center=True).max().shift(3)",
+])
+def test_centered_window_shifted_past_its_reach_is_safe(code):
+    assert "centered_window" not in rules(code)
+
+
+@pytest.mark.parametrize("code", [
+    "r = high.rolling(5, center=True).max()",
+    "r = high.rolling(5, center=True).max().shift(1)",
+    "r = high.rolling(n, center=True).max().shift(2)",
+])
+def test_centered_window_still_flagged(code):
+    assert "centered_window" in rules(code)
+
+
+def test_iloc_last_row_inside_a_type_check_is_not_absolute_position():
+    code = (
+        "class S:\n"
+        "    def populate_entry_trend(self, df, metadata):\n"
+        "        if isinstance(df['sma'].iloc[-1], float):\n"
+        "            df['enter_long'] = df['close'] > df['sma']\n"
+        "        last = df['close'].iloc[-1]\n"
+        "        return df\n")
+    found = [f for f in scan_code(code) if f.rule == "absolute_position"]
+    assert [f.line for f in found] == [5]

@@ -79,6 +79,8 @@ backtest-leak-auditor --static-only research.ipynb          # findings point at 
 
 [freqtrade-strategies](https://github.com/freqtrade/freqtrade-strategies) に対して実行すると、`user_data/strategies/lookahead_bias/` 内の練習用戦略 4 本すべて（全期間 `.min()` / `.max()` による正規化や、DataFrame 全体に fit した `MinMaxScaler`）を検出し、他の 64 ファイルでは誤検知 0 件でした。全期間統計量のルールは `medium` 判定のため、CI で落とす場合は `--fail-on warning` を指定してください。
 
+NostalgiaForInfinity など他の公開戦略リポジトリ 3 つでも全検出を目で確認し、見つかった誤検知は修正しました。結果は [`docs/in-the-wild.md`](https://github.com/taku629/backtest-auditor/blob/main/docs/in-the-wild.md) にあります。
+
 freqtrade での運用方法（検出内容、pre-commit / GitHub Actions 設定、`freqtrade lookahead-analysis` との使い分け）は [`docs/freqtrade.md`](docs/freqtrade.md) に記載しています。
 
 静的ルールはコードの「書き方」を見るため、動的テストで見つかるリークを見逃したり、問題ないコードを警告したりする場合があります。なお、`.shift(-n)` で作成した学習ラベル（`y`, `target`, `label` などへの代入、または `get_y` / FreqAI の `set_freqai_targets` 関数内での生成）は致命的リーク（`critical`）ではなく `medium` の `future_label` ヒントとして報告されます（ラベルが確定済みの行だけで学習している場合に限り問題ありません）。`generate_signals` 形式の戦略には、動的テストを含むフル監査の利用を推奨します。

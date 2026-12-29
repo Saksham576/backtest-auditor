@@ -14,6 +14,12 @@ All notable changes to this project are listed here. Versions follow [Semantic V
 - `notebooks/quickstart.ipynb`: a Colab notebook that installs the package, audits a subtle full-sample z-score leak,
   shows the deterministic fix and runs `--static-only` on a freqtrade-style strategy. Linked from the top of the README.
 
+### Fixed
+- Fewer false positives on real strategy code (see `docs/in-the-wild.md`): `full_sample_statistic` skips numbers that are
+  only printed, logged, formatted, plotted or used as `date_range` bounds, and statistics inside a lambda that
+  `rolling`/`expanding`/`ewm`/`resample` `.apply()` calls on each window; `centered_window` accepts a later literal
+  `.shift(k)` that covers the window's reach; `absolute_position` skips `isinstance(x.iloc[-1], ...)`.
+
 ## [0.5.0] - 2026-12-29
 
 ### Added

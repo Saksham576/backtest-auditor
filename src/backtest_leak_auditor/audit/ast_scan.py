@@ -178,6 +178,74 @@ def _chain_names(node: ast.AST) -> list[str]:
 WINDOW_METHODS = {"rolling", "expanding", "ewm", "groupby", "resample", "cummax", "cummin", "cumsum"}
 FULL_SAMPLE_STATS = {"mean", "std", "var", "median", "min", "max", "quantile", "sum", "skew", "kurt"}
 
+# Calls whose arguments only report a number (printed, logged, plotted, or bounds of a date index), so a
+# full-sample statistic inside them cannot reach a signal.
+REPORT_FUNCS = {"print", "date_range", "bdate_range", "period_range", "timedelta_range"}
+REPORT_METHODS = {"plot", "hist", "bar", "barh", "scatter", "set_xlim", "set_ylim", "set_xlabel", "set_ylabel",
+                  "set_title", "title", "suptitle", "xlim", "ylim", "axhline", "axvline", "text", "annotate",
+                  "debug", "info", "warning", "warn", "error", "critical", "exception", "format",
+                  "date_range", "bdate_range", "period_range", "timedelta_range"}
+ROLLING_APPLY = {"apply", "agg", "aggregate"}
+TRAILING_WINDOWS = {"rolling", "expanding", "ewm", "resample"}
+
+
+def _parents(tree: ast.AST) -> dict[int, ast.AST]:
+    return {id(c): p for p in ast.walk(tree) for c in ast.iter_child_nodes(p)}
+
+
+def _in_report_or_window(node: ast.AST, parents: dict[int, ast.AST]) -> bool:
+    """True when `node` only feeds a report (print, logging, an f-string, a plot, the bounds of a date_range) or is
+    computed inside a lambda that rolling(...)/expanding(...).apply() calls on each window. Stops at the enclosing
+    statement, so `z = x - x.mean()` on the next line is still flagged."""
+    child, cur = node, parents.get(id(node))
+    while cur is not None and not isinstance(cur, ast.stmt):
+        if isinstance(cur, ast.FormattedValue):
+            return not _feeds_query(cur, parents)
+        if isinstance(cur, ast.Call) and child is not cur.func:
+            f = cur.func
+            if isinstance(f, ast.Name) and f.id in REPORT_FUNCS:
+                return True
+            if isinstance(f, ast.Attribute) and f.attr in REPORT_METHODS:
+                return True
+        if isinstance(cur, ast.Lambda):
+            call = parents.get(id(cur))
+            if isinstance(call, ast.Call) and isinstance(call.func, ast.Attribute) \
+                    and call.func.attr in ROLLING_APPLY \
+                    and any(c in TRAILING_WINDOWS for c in _chain_names(call.func.value)):
+                return True
+        child, cur = cur, parents.get(id(cur))
+    return False
+
+
+def _feeds_query(node: ast.AST, parents: dict[int, ast.AST]) -> bool:
+    """True when an f-string value ends up in df.query(...) / df.eval(...), where it filters rows."""
+    cur = parents.get(id(node))
+    while cur is not None and not isinstance(cur, ast.stmt):
+        if isinstance(cur, ast.Call) and isinstance(cur.func, ast.Attribute) and cur.func.attr in ("query", "eval"):
+            return True
+        cur = parents.get(id(cur))
+    return False
+
+
+def _centered_reach(call: ast.Call) -> int | None:
+    """How many rows past t a rolling(w, center=True) window reads: (w - 1) // 2, or None if w is not a literal."""
+    w = call.args[0] if call.args else _kw(call, "window")
+    if isinstance(w, ast.Constant) and isinstance(w.value, int) and not isinstance(w.value, bool) and w.value > 0:
+        return (w.value - 1) // 2
+    return None
+
+
+def _later_shift(call: ast.Call, parents: dict[int, ast.AST]) -> int:
+    """Largest literal .shift(k) applied further along the same method chain as `call` (0 if none)."""
+    best, cur = 0, parents.get(id(call))
+    while isinstance(cur, (ast.Attribute, ast.Call, ast.Subscript)):
+        if isinstance(cur, ast.Call) and isinstance(cur.func, ast.Attribute) and cur.func.attr == "shift":
+            k = cur.args[0] if cur.args else _kw(cur, "periods")
+            if isinstance(k, ast.Constant) and isinstance(k.value, int) and not isinstance(k.value, bool):
+                best = max(best, k.value)
+        cur = parents.get(id(cur))
+    return best
+
 
 LABEL_NAME = re.compile(r"^(y|y_\w+|\w+_y|targets?|labels?|\w+_(targets?|labels?)|(targets?|labels?)_\w+)$",
                         re.IGNORECASE)
@@ -227,6 +295,7 @@ def scan_code(code: str) -> list[Finding]:
 
     out: list[Finding] = []
     label_calls = _label_context_calls(tree)
+    parents = _parents(tree)
     for node in ast.walk(tree):
         if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute):
             continue
@@ -258,7 +327,8 @@ def scan_code(code: str) -> list[Finding]:
                     "np.roll() with a negative shift pulls FUTURE rows into row t.",
                     "Use a lag such as .shift(1), which leaves NaN at the start instead of wrapping rows around."))
 
-        if attr == "rolling" and _is_true(_kw(node, "center")):
+        reach = _centered_reach(node) if attr == "rolling" and _is_true(_kw(node, "center")) else None
+        if attr == "rolling" and _is_true(_kw(node, "center")) and (reach is None or _later_shift(node, parents) < reach):
             out.append(_finding(
                 "centered_window", node.lineno, snip(node),
                 "rolling(center=True) averages over future observations.",
@@ -307,7 +377,8 @@ def scan_code(code: str) -> list[Finding]:
             cross_sectional = isinstance(axis, ast.Constant) and axis.value in (1, "columns")
             chain = _chain_names(node.func.value)
             windowed = any(c in WINDOW_METHODS for c in chain)
-            if not cross_sectional and not windowed and node.args == [] and attr != "sum":
+            if not cross_sectional and not windowed and node.args == [] and attr != "sum" \
+                    and not _in_report_or_window(node, parents):
                 out.append(_finding(
                     "full_sample_statistic", node.lineno, snip(node),
                     f".{attr}() over the time axis uses the whole sample, including the future.",
@@ -829,9 +900,11 @@ def _freqtrade_rules(tree: ast.AST, snip) -> list[Finding]:
     for fn in ast.walk(tree):
         if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)) or not fn.name.startswith("populate_"):
             continue
+        type_checks = {id(c.args[0]) for c in ast.walk(fn) if isinstance(c, ast.Call) and c.args
+                       and isinstance(c.func, ast.Name) and c.func.id in ("isinstance", "type")}
         for node in ast.walk(fn):
             if isinstance(node, ast.Subscript) and isinstance(node.value, ast.Attribute) \
-                    and node.value.attr in ("iloc", "iat"):
+                    and node.value.attr in ("iloc", "iat") and id(node) not in type_checks:
                 idx = node.slice
                 first = idx.elts[0] if isinstance(idx, ast.Tuple) and idx.elts else idx
                 if _int_const(first):
