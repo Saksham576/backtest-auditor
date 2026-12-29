@@ -67,6 +67,15 @@ freqtrade での運用方法（検出内容、pre-commit / GitHub Actions 設定
 
 静的ルールはコードの「書き方」を見るため、動的テストで見つかるリークを見逃したり、問題ないコードを警告したりする場合があります。なお、`.shift(-n)` で作成した学習ラベル（`y`, `target`, `label` などへの代入、または `get_y` / FreqAI の `set_freqai_targets` 関数内での生成）は致命的リーク（`critical`）ではなく `medium` の `future_label` ヒントとして報告されます（ラベルが確定済みの行だけで学習している場合に限り問題ありません）。`generate_signals` 形式の戦略には、動的テストを含むフル監査の利用を推奨します。
 
+確認済みで問題のない行は、`# noqa` と同じように、その行のコメントで警告を止められます。
+
+```python
+y = df["close"].shift(-1)  # leak-audit: ignore[future_label]  学習のたびに未確定ラベルを除外している
+z = df["close"].bfill()    # leak-audit: ignore                 この行の静的ルールをすべて止める
+```
+
+同じ行に別の種類のリークが入ったときに見逃さないよう、角かっこでルール ID を指定するのがおすすめです。止められるのは静的ルールの警告だけで、フル監査の動的テストはそのまま実行されます。
+
 ---
 
 ## GitHub Action・CI での利用

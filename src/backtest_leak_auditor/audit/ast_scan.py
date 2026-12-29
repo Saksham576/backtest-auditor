@@ -7,7 +7,9 @@ backward fills) block the loop, while softer smells only warn.
 from __future__ import annotations
 
 import ast
+import io
 import re
+import tokenize
 from dataclasses import dataclass
 
 
@@ -302,12 +304,47 @@ def scan_code(code: str) -> list[Finding]:
     # The generic full_sample_statistic finding is kept next to the more specific rules on purpose:
     # downstream tools (audit_cli suspect-line mapping) key on it.
     # de-duplicate (same rule on the same line)
+    silenced = suppressions(code) if "leak-audit" in code.lower() else {}
     seen, uniq = set(), []
     for f in sorted(out, key=lambda f: (f.line, f.rule)):
-        if (f.rule, f.line) not in seen:
+        if (f.rule, f.line) not in seen and not _suppressed(f, silenced):
             seen.add((f.rule, f.line))
             uniq.append(f)
     return uniq
+
+
+# ``x = close.shift(-1)  # leak-audit: ignore[negative_shift]`` silences that rule on that line;
+# a bare ``# leak-audit: ignore`` silences every static rule on the line. Only comments count, not strings.
+SUPPRESS_RE = re.compile(r"#\s*leak-audit:\s*ignore(?:\[([A-Za-z0-9_,\s]*)\])?", re.IGNORECASE)
+
+
+def suppressions(code: str) -> dict[int, set[str] | None]:
+    """Line number -> rule ids silenced on that line (None = all rules)."""
+    found: dict[int, set[str] | None] = {}
+    try:
+        tokens = list(tokenize.generate_tokens(io.StringIO(code).readline))
+    except (tokenize.TokenError, IndentationError, SyntaxError):
+        return found
+    for tok in tokens:
+        if tok.type != tokenize.COMMENT:
+            continue
+        m = SUPPRESS_RE.search(tok.string)
+        if not m:
+            continue
+        line = tok.start[0]
+        rules = None if m.group(1) is None else {r.strip() for r in m.group(1).split(",") if r.strip()}
+        if rules is None or found.get(line, set()) is None:
+            found[line] = None
+        else:
+            found[line] = found.get(line, set()) | rules
+    return found
+
+
+def _suppressed(f: Finding, silenced: dict[int, set[str] | None]) -> bool:
+    if f.rule == "syntax_error" or f.line not in silenced:
+        return False
+    rules = silenced[f.line]
+    return rules is None or f.rule in rules
 
 
 # ----------------------------------------------------------------------------

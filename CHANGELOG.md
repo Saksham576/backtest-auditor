@@ -20,6 +20,9 @@ All notable changes to this project are listed here. Versions follow [Semantic V
   set of a time-ordered model. Splits by position (`X[:n]`, `X[n:]`) and `TimeSeriesSplit` are not flagged.
 - Static rule `negative_roll` (critical): flags `np.roll(x, -k)` with a negative constant shift, which moves future
   rows into row t like `.shift(-k)`. (#33, #37, thanks @pkray2012)
+- Inline suppression: `# leak-audit: ignore[rule_id, ...]` on a line silences those static rules there, and a bare
+  `# leak-audit: ignore` silences all of them. Only real comments count (not strings), syntax errors cannot be
+  silenced, and the dynamic tests are unaffected.
 
 ## [0.4.0] - 2026-12-26
 

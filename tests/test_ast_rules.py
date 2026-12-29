@@ -279,3 +279,31 @@ def test_shuffled_split(pos, neg):
     f = next(f for f in scan_code(pos) if f.rule == "shuffled_split")
     assert f.severity == "medium" and f.fix and f.line == 2
     assert "shuffled_split" in LOOKAHEAD_RULE_IDS
+
+
+@pytest.mark.parametrize("code", [
+    "x = close.shift(-1)  # leak-audit: ignore",
+    "x = close.shift(-1)  # leak-audit: ignore[negative_shift]",
+    "x = close.shift(-1)  # Leak-Audit: Ignore[ centered_window , negative_shift ]",
+    "x = close.shift(-1)  # known: the label is shifted back in fit() # leak-audit: ignore",
+])
+def test_inline_comment_silences_a_finding(code):
+    assert scan_code(code) == []
+
+
+@pytest.mark.parametrize("code", [
+    "x = close.shift(-1)  # leak-audit: ignore[centered_window]",   # another rule
+    "x = close.shift(-1)\ny = 1  # leak-audit: ignore",               # another line
+    "x = close.shift(-1); s = '# leak-audit: ignore'",               # inside a string, not a comment
+])
+def test_suppression_is_scoped_to_its_rule_line_and_comment(code):
+    assert "negative_shift" in rules(code)
+
+
+def test_suppression_keeps_other_rules_on_the_same_line():
+    code = "x = close.rolling(3, center=True).mean().shift(-1)  # leak-audit: ignore[centered_window]"
+    assert rules(code) == {"negative_shift"}
+
+
+def test_syntax_errors_cannot_be_silenced():
+    assert rules("def broken(:  # leak-audit: ignore\n") == {"syntax_error"}
