@@ -199,6 +199,51 @@ def test_backtrader_sma_minperiod_and_params(small_panel):
     assert r.ok, r.error
 
 
+def test_backtrader_wma_hand_calculated_and_aliases(small_panel):
+    vals = np.array([1.0, 2.0, 4.0, 10.0])
+    for name in ("WMA", "WeightedMovingAverage", "MovingAverageWeighted"):
+        ind = stubs._INDICATORS[name]
+        line = ind(stubs.Line(vals, stubs._Cursor()), period=3)
+        assert line.minperiod == 3
+        assert np.isnan(line.vals[0]) and np.isnan(line.vals[1])
+        assert np.isclose(line.vals[2], (1 * 1.0 + 2 * 2.0 + 3 * 4.0) / 6.0)
+        assert np.isclose(line.vals[3], (1 * 2.0 + 2 * 4.0 + 3 * 10.0) / 6.0)
+
+        default_line = ind(stubs.Line(np.arange(35.0), stubs._Cursor()))
+        assert default_line.minperiod == 30
+
+        single = ind(stubs.Line(vals, stubs._Cursor()), period=1)
+        assert np.allclose(single.vals, vals)
+
+        short = ind(stubs.Line(vals[:2], stubs._Cursor()), period=3)
+        assert np.all(np.isnan(short.vals))
+
+        with_nan = ind(stubs.Line(np.array([np.nan, 2.0, 4.0, 10.0, 12.0]), stubs._Cursor()), period=3)
+        assert np.all(np.isnan(with_nan.vals[:3]))
+        assert np.isclose(with_nan.vals[3], (1 * 2.0 + 2 * 4.0 + 3 * 10.0) / 6.0)
+        assert np.isclose(with_nan.vals[4], (1 * 4.0 + 2 * 10.0 + 3 * 12.0) / 6.0)
+
+    body = ("class S(bt.Strategy):\n    def __init__(self):\n"
+            "        self.wma = bt.indicators.WMA(self.data, period=10)\n"
+            "        self.wma2 = bt.ind.WeightedMovingAverage(self.data, period=10)\n"
+            "        self.wma3 = bt.ind.MovingAverageWeighted(self.data, period=10)\n"
+            "    def next(self):\n"
+            "        if self.wma[0] == self.wma2[0] == self.wma3[0] and self.data.close[0] > self.wma[0]:\n"
+            "            self.buy()\n")
+    r = _bt_weights(body, small_panel)
+    assert r.ok, r.error
+
+
+def test_backtrader_wma_does_not_look_ahead():
+    rng = np.random.default_rng(7)
+    vals = 100.0 + np.cumsum(rng.normal(0.0, 1.0, 60))
+    mutated = vals.copy()
+    mutated[31:] = mutated[31:] * 5.0 + 100.0
+    before = stubs._INDICATORS["WMA"](stubs.Line(vals, stubs._Cursor()), period=10)
+    after = stubs._INDICATORS["WMA"](stubs.Line(mutated, stubs._Cursor()), period=10)
+    assert np.allclose(before.vals[:31], after.vals[:31], equal_nan=True)
+
+
 def test_backtrader_notify_order_and_position(small_panel):
     body = ("class S(bt.Strategy):\n    def __init__(self):\n        self.order = None\n        self.fills = 0\n"
             "    def notify_order(self, order):\n        if order.status in [order.Completed]:\n"
