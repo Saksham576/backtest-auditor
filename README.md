@@ -416,6 +416,16 @@ flag code that is fine. A training label built with `.shift(-n)` (assigned to `y
 inside a function such as `get_y` or FreqAI's `set_freqai_targets`) is reported as a medium `future_label` hint
 instead of a critical leak: it is fine only if the model trains on rows whose label was already known. Use the full audit for strategies in the `generate_signals` format.
 
+When you have checked a flagged line and it is fine, silence it with a comment on that line, as with `# noqa`:
+
+```python
+y = df["close"].shift(-1)  # leak-audit: ignore[future_label]  labels are dropped before each walk-forward fit
+z = df["close"].bfill()    # leak-audit: ignore                 silences every static rule on this line
+```
+
+Name the rule ids in brackets so a new kind of leak on the same line is still reported. Only static findings can be
+silenced; the dynamic tests of the full audit still run.
+
 ## Use it in CI
 
 From a checkout without installing, `python audit_cli.py` takes the same arguments.
