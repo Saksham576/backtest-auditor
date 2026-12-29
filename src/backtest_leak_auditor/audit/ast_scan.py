@@ -61,6 +61,10 @@ STATIC_RULES: dict[str, dict[str, str]] = {
         "severity": "high",
         "description": ".bfill() / .backfill() / method='bfill'|'nearest' copies future values backwards in time.",
     },
+    "forward_asof_merge": {
+        "severity": "high",
+        "description": "merge_asof(direction='forward'|'nearest') can join a row from after time t onto row t.",
+    },
     "survivor_universe": {
         "severity": "high",
         "description": "dropna(axis=1) keeps only tickers with a complete history (survivorship bias).",
@@ -278,6 +282,15 @@ def scan_code(code: str) -> list[Finding]:
                     "interpolate() uses the next valid value to fill gaps.",
                     "Use ffill() instead of interpolation."))
 
+        if attr == "merge_asof":
+            direction = _kw(node, "direction")
+            if isinstance(direction, ast.Constant) and direction.value in ("forward", "nearest"):
+                out.append(_finding(
+                    "forward_asof_merge", node.lineno, snip(node),
+                    f"merge_asof(direction='{direction.value}') can pick a row from after time t, so data "
+                    "that was not known yet lands on row t.",
+                    "Use direction='backward' (the default) so each row only joins data known at its time."))
+
         if attr == "dropna":
             axis = _kw(node, "axis")
             if axis is None and first is not None:
@@ -311,10 +324,30 @@ def scan_code(code: str) -> list[Finding]:
     silenced = suppressions(code) if "leak-audit" in code.lower() else {}
     seen, uniq = set(), []
     for f in sorted(out, key=lambda f: (f.line, f.rule)):
-        if (f.rule, f.line) not in seen and not _suppressed(f, silenced):
+        if (f.rule, f.line) not in seen and f.rule not in _IGNORED and not _suppressed(f, silenced):
             seen.add((f.rule, f.line))
             uniq.append(f)
     return uniq
+
+
+# Rules switched off for the whole run (CLI --ignore); syntax_error can never be switched off.
+_IGNORED: frozenset[str] = frozenset()
+
+
+def set_ignored_rules(rules) -> frozenset[str]:
+    """Switch static rules off for every later scan_code() call. Raises ValueError on an unknown id."""
+    global _IGNORED
+    wanted = {r.strip() for r in rules if r and r.strip()}
+    unknown = sorted(r for r in wanted if r not in STATIC_RULES or r == "syntax_error")
+    if unknown:
+        raise ValueError("unknown or non-ignorable rule id(s): " + ", ".join(unknown)
+                         + " (see --list-rules)")
+    _IGNORED = frozenset(wanted)
+    return _IGNORED
+
+
+def ignored_rules() -> list[str]:
+    return sorted(_IGNORED)
 
 
 # ``x = close.shift(-1)  # leak-audit: ignore[negative_shift]`` silences that rule on that line;

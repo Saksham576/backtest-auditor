@@ -40,7 +40,7 @@ backtest-leak-auditor --list-rules                               # print every s
 GitHub Action での最小構成：
 
 ```yaml
-- uses: taku629/backtest-auditor@v0.4.0   # pin a release tag or commit SHA
+- uses: taku629/backtest-auditor@v0.5.0   # pin a release tag or commit SHA
   with:
     paths: "strategies/**/*.py"
     fail-on: high
@@ -76,6 +76,8 @@ z = df["close"].bfill()    # leak-audit: ignore                 この行の静�
 
 同じ行に別の種類のリークが入ったときに見逃さないよう、角かっこでルール ID を指定するのがおすすめです。止められるのは静的ルールの警告だけで、フル監査の動的テストはそのまま実行されます。
 
+チームの書き方に合わないルールを実行全体で止めたいときは、`--ignore full_sample_statistic` のように指定します（複数回、またはカンマ区切りで指定できます）。
+
 ---
 
 ## GitHub Action・CI での利用
@@ -90,7 +92,7 @@ backtest-leak-auditor strategy.py --fix --write --no-llm     # write the determi
 backtest-leak-auditor strategy.py --report audit.html        # self-contained HTML (or .md) audit report
 ```
 
-- **GitHub Action**: `uses: taku629/backtest-auditor@v0.4.0` に `paths:` を指定すると、PR 上で該当行へのアノテーション表示と SARIF アップロードを行います。
+- **GitHub Action**: `uses: taku629/backtest-auditor@v0.5.0` に `paths:` を指定すると、PR 上で該当行へのアノテーション表示と SARIF アップロードを行います。
 - **pre-commit フック**: `.pre-commit-hooks.yaml` に `backtest-auditor`（フル監査）と `backtest-auditor-static`（静的解析のみ）の 2 つを用意しています。
 
 詳細な設定例と出力フォーマットは [`docs/ci.md`](docs/ci.md) を参照してください。

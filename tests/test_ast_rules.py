@@ -238,6 +238,7 @@ def test_static_rules_catalog_matches_scan_code():
         "def broken(:\n",
         "x = close.rolling(10, center=True).mean()",
         "x = close.bfill()",
+        "x = pd.merge_asof(prices, earnings, on='date', direction='forward')",
         "x = close.dropna(axis=1)",
         "class S:\n    def populate_indicators(self, df, meta):\n        x = df.iloc[-1]\n        y = df.merge(other)\n",
         "x = close.interpolate()",
@@ -329,3 +330,23 @@ def test_cheat_on_close_is_flagged(code):
 ])
 def test_cheat_on_close_safe_forms_not_flagged(code):
     assert "cheat_on_close" not in rules(code)
+
+
+@pytest.mark.parametrize("code", [
+    "import pandas as pd\nx = pd.merge_asof(prices, earnings, on='date', direction='forward')",
+    "import pandas\nx = pandas.merge_asof(prices, earnings, on='date', direction='nearest')",
+    "x = prices.merge_asof(earnings, on='date', direction='forward')",
+])
+def test_forward_asof_merge_is_high(code):
+    f = next(f for f in scan_code(code) if f.rule == "forward_asof_merge")
+    assert f.severity == "high" and f.fix
+    assert "forward_asof_merge" in LOOKAHEAD_RULE_IDS
+
+
+@pytest.mark.parametrize("code", [
+    "import pandas as pd\nx = pd.merge_asof(prices, earnings, on='date')",
+    "import pandas as pd\nx = pd.merge_asof(prices, earnings, on='date', direction='backward')",
+    "import pandas as pd\nx = pd.merge_asof(prices, earnings, on='date', direction=how)",
+])
+def test_backward_or_variable_asof_merge_is_not_flagged(code):
+    assert "forward_asof_merge" not in rules(code)

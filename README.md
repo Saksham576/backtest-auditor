@@ -46,7 +46,7 @@ backtest-leak-auditor --list-rules                               # print every s
 GitHub Action:
 
 ```yaml
-- uses: taku629/backtest-auditor@v0.4.0   # pin a release tag or commit SHA
+- uses: taku629/backtest-auditor@v0.5.0   # pin a release tag or commit SHA
   with:
     paths: "strategies/**/*.py"
     fail-on: high
@@ -426,6 +426,9 @@ z = df["close"].bfill()    # leak-audit: ignore                 silences every s
 Name the rule ids in brackets so a new kind of leak on the same line is still reported. Only static findings can be
 silenced; the dynamic tests of the full audit still run.
 
+To switch a rule off for a whole run instead, for example one that does not fit how your team writes research code,
+pass `--ignore full_sample_statistic` (repeatable, or comma-separated).
+
 ## Use it in CI
 
 From a checkout without installing, `python audit_cli.py` takes the same arguments.
@@ -438,7 +441,7 @@ backtest-leak-auditor strategy.py --fix --write --no-llm     # write the determi
 backtest-leak-auditor strategy.py --report audit.html        # self-contained HTML (or .md) audit report
 ```
 
-GitHub Action: `uses: taku629/backtest-auditor@v0.4.0` with `paths:` (annotates the offending lines in PRs, uploads SARIF).
+GitHub Action: `uses: taku629/backtest-auditor@v0.5.0` with `paths:` (annotates the offending lines in PRs, uploads SARIF).
 Pre-commit hooks (`backtest-auditor` for the full audit, `backtest-auditor-static` for static-only) are in `.pre-commit-hooks.yaml`. Details: [`docs/ci.md`](https://github.com/taku629/backtest-auditor/blob/main/docs/ci.md).
 
 ## Real market data
