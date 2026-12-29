@@ -7,6 +7,22 @@ Deterministic tests, no LLM and no API key. Works as a command, a GitHub Action 
 
 On PyPI it is `backtest-leak-auditor` (the name `backtest-auditor` belongs to a different project).
 
+[![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/taku629/backtest-auditor/blob/main/notebooks/quickstart.ipynb) Try it in your browser: no install, no account, about 30 seconds.
+
+A per-ticker z-score looks harmless, but `mean()` and `std()` here use the whole history, so every past day is normalised with future data:
+
+```python
+z = (mom - mom.mean()) / mom.std()
+```
+
+```text
+[FAIL] future_perturbation  critical LOOK-AHEAD: scrambling data after the cut changed past signals at 6/6 cut dates
+       strategy.py:4  [dynamic_leak_entry, full_sample_statistic, time_axis_demean]
+⚡ Quick fix (no LLM, $0): full-sample statistic -> expanding (point-in-time) statistic
+-    z = (mom - mom.mean()) / mom.std()
++    z = (mom - mom.expanding(min_periods=20).mean()) / mom.expanding(min_periods=20).std()
+```
+
 ## Quick start
 
 ```bash
@@ -479,6 +495,7 @@ cli.py                 headless agent loop
 bench/                 LeakBench strategies, runners (bench, localize, repair, quickfix, PBO, in-the-wild study),
                        results, Streamlit views
 action.yml             composite GitHub Action
+notebooks/quickstart.ipynb  Colab quick start (install, audit a subtle leak, Quick fix, --static-only)
 tests/                 pytest suite
 ```
 
