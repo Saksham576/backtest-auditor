@@ -4,6 +4,8 @@ All notable changes to this project are listed here. Versions follow [Semantic V
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-29
+
 ### Added
 - vectorbt adapter: `from_signals(..., sl_stop=..., tp_stop=...)` with fixed fractions. The position closes on the
   first later close at or beyond the stop, measured from the entry close, using only closes up to that bar.
@@ -17,12 +19,15 @@ All notable changes to this project are listed here. Versions follow [Semantic V
   `scripts/build_rules.py`; a test fails when it is out of date. (#31, thanks @shi1720)
 - Static rule `shuffled_split` (medium): flags `train_test_split()` without `shuffle=False`,
   `KFold(shuffle=True)`-style folds and `ShuffleSplit`, which put rows from after the test period into the training
-  set of a time-ordered model. Splits by position (`X[:n]`, `X[n:]`) and `TimeSeriesSplit` are not flagged.
+  set of a time-ordered model. Splits by position (`X[:n]`, `X[n:]`) and `TimeSeriesSplit` are not flagged. (#36)
 - Static rule `negative_roll` (critical): flags `np.roll(x, -k)` with a negative constant shift, which moves future
   rows into row t like `.shift(-k)`. (#33, #37, thanks @pkray2012)
 - Inline suppression: `# leak-audit: ignore[rule_id, ...]` on a line silences those static rules there, and a bare
   `# leak-audit: ignore` silences all of them. Only real comments count (not strings), syntax errors cannot be
-  silenced, and the dynamic tests are unaffected.
+  silenced, and the dynamic tests are unaffected. (#39)
+
+### Changed
+- GitHub Action (`@v0.5.0`) and pre-commit (`rev: v0.5.0`) examples now pin the new release.
 
 ## [0.4.0] - 2026-12-26
 
