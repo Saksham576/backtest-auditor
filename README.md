@@ -426,6 +426,9 @@ z = df["close"].bfill()    # leak-audit: ignore                 silences every s
 Name the rule ids in brackets so a new kind of leak on the same line is still reported. Only static findings can be
 silenced; the dynamic tests of the full audit still run.
 
+To switch a rule off for a whole run instead, for example one that does not fit how your team writes research code,
+pass `--ignore full_sample_statistic` (repeatable, or comma-separated).
+
 ## Use it in CI
 
 From a checkout without installing, `python audit_cli.py` takes the same arguments.
