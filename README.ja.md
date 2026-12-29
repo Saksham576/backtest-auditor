@@ -7,6 +7,22 @@
 
 PyPI 上のパッケージ名は `backtest-leak-auditor` です（`backtest-auditor` は別プロジェクトが使用しています）。
 
+[![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/taku629/backtest-auditor/blob/main/notebooks/quickstart.ipynb) ブラウザで試せます（インストールもアカウントも不要、30秒ほど）。
+
+銘柄ごとの z スコアは一見問題なさそうですが、この `mean()` と `std()` は全期間で計算されるため、過去の各日が未来のデータで正規化されています。
+
+```python
+z = (mom - mom.mean()) / mom.std()
+```
+
+```text
+[FAIL] future_perturbation  critical LOOK-AHEAD: scrambling data after the cut changed past signals at 6/6 cut dates
+       strategy.py:4  [dynamic_leak_entry, full_sample_statistic, time_axis_demean]
+⚡ Quick fix (no LLM, $0): full-sample statistic -> expanding (point-in-time) statistic
+-    z = (mom - mom.mean()) / mom.std()
++    z = (mom - mom.expanding(min_periods=20).mean()) / mom.expanding(min_periods=20).std()
+```
+
 ## クイックスタート
 
 ```bash
