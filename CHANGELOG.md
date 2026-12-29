@@ -18,6 +18,8 @@ All notable changes to this project are listed here. Versions follow [Semantic V
 - Static rule `shuffled_split` (medium): flags `train_test_split()` without `shuffle=False`,
   `KFold(shuffle=True)`-style folds and `ShuffleSplit`, which put rows from after the test period into the training
   set of a time-ordered model. Splits by position (`X[:n]`, `X[n:]`) and `TimeSeriesSplit` are not flagged.
+- Static rule `negative_roll` (critical): flags `np.roll(x, -k)` with a negative constant shift, which moves future
+  rows into row t like `.shift(-k)`. (#33, #37, thanks @pkray2012)
 
 ## [0.4.0] - 2026-12-26
 
