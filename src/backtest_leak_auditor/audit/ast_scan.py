@@ -117,6 +117,10 @@ STATIC_RULES: dict[str, dict[str, str]] = {
         "severity": "medium",
         "description": "Negative shift/pct_change/diff building a supervised label (safe only with walk-forward fitting).",
     },
+    "cheat_on_close": {
+        "severity": "medium",
+        "description": "Backtrader cheat-on-close (set_coc(True) / BackBroker(coc=True)) fills at the close that produced the signal.",
+    },
     "shuffled_split": {
         "severity": "medium",
         "description": "train_test_split without shuffle=False, KFold(shuffle=True) or ShuffleSplit mixes future rows "
@@ -635,6 +639,21 @@ def future_bar_rules(tree: ast.Module, snip) -> list[Finding]:
     if not uses_bt:
         return []
     out = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        func = node.func
+        name = func.attr if isinstance(func, ast.Attribute) else getattr(func, "id", None)
+        cheat = (name == "set_coc" and bool(node.args) and _is_true(node.args[0])) or \
+            (name == "BackBroker" and _is_true(_kw(node, "coc")))
+        if cheat:
+            out.append(_finding(
+                "cheat_on_close", node.lineno, snip(node),
+                "backtrader cheat-on-close fills a market order at the close of the same bar whose close "
+                "produced the signal; a live system cannot decide with that close and trade at it.",
+                "Turn cheat-on-close off (set_coc(False)) so orders fill at the next bar, or use "
+                "cheat-on-open with next_open() to trade at the next open."))
+
     for cls in (n for n in ast.walk(tree) if isinstance(n, ast.ClassDef)):
         for node in ast.walk(cls):
             k, what = 0, ""

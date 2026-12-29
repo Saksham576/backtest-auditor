@@ -245,6 +245,7 @@ def test_static_rules_catalog_matches_scan_code():
         "from sklearn.preprocessing import StandardScaler\nx = StandardScaler().fit_transform(df)",
         "y = close.shift(-1)",
         "from sklearn.model_selection import train_test_split\na, b = train_test_split(X)",
+        "import backtrader as bt\ncerebro = bt.Cerebro()\ncerebro.broker.set_coc(True)",
         *[pos for _, pos, _ in CASES],
     ]
     emitted: dict[str, set[str]] = {}
@@ -307,3 +308,24 @@ def test_suppression_keeps_other_rules_on_the_same_line():
 
 def test_syntax_errors_cannot_be_silenced():
     assert rules("def broken(:  # leak-audit: ignore\n") == {"syntax_error"}
+
+
+@pytest.mark.parametrize("code", [
+    "import backtrader as bt\ncerebro = bt.Cerebro()\ncerebro.broker.set_coc(True)",
+    "import backtrader as bt\nbroker = bt.brokers.BackBroker(coc=True)",
+    "from backtrader.brokers import BackBroker\nbroker = BackBroker(coc=True)",
+])
+def test_cheat_on_close_is_flagged(code):
+    f = next(f for f in scan_code(code) if f.rule == "cheat_on_close")
+    assert f.severity == "medium" and f.fix
+
+
+@pytest.mark.parametrize("code", [
+    "import backtrader as bt\ncerebro.broker.set_coc(False)",
+    "import backtrader as bt\ncerebro.broker.set_coo(True)",
+    "import backtrader as bt\nbroker = bt.brokers.BackBroker(cheat_on_open=True)",
+    "import backtrader as bt\ncerebro.broker.set_coc(flag)",
+    "cerebro.broker.set_coc(True)",
+])
+def test_cheat_on_close_safe_forms_not_flagged(code):
+    assert "cheat_on_close" not in rules(code)

@@ -5,6 +5,8 @@ All notable changes to this project are listed here. Versions follow [Semantic V
 ## [Unreleased]
 
 ### Added
+- Static rule `cheat_on_close` (medium): flags backtrader `set_coc(True)` and `BackBroker(coc=True)`, which fill
+  at the close of the same bar whose close produced the signal. `set_coo(True)` / cheat-on-open is not flagged. (#41)
 - vectorbt adapter: `from_signals(..., sl_stop=..., tp_stop=...)` with fixed fractions. The position closes on the
   first later close at or beyond the stop, measured from the entry close, using only closes up to that bar.
   Long-only and short-only; trailing and time stops, and stops with `direction='both'` or `short_entries`, still fail
