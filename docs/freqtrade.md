@@ -42,6 +42,17 @@ On [freqtrade-strategies](https://github.com/freqtrade/freqtrade-strategies) it 
 `user_data/strategies/lookahead_bias/` practice folder, at the code the folder's README points to, and nothing in
 the other 64 Python files under `user_data/strategies/`.
 
+## Examples
+
+- [`examples/freqtrade/LeakyStrategy.py`](../examples/freqtrade/LeakyStrategy.py): normalises RSI with full-sample `min()` / `max()` and reads `dataframe["close"].iloc[-1]`. Flagged by `full_sample_statistic` and `absolute_position`.
+- [`examples/freqtrade/CleanStrategy.py`](../examples/freqtrade/CleanStrategy.py): uses `rolling(100)` statistics and `shift(1)` with no absolute row index. Passes `--static-only`.
+
+```bash
+backtest-leak-auditor --static-only --fail-on warning examples/freqtrade/*.py
+```
+
+These live in a subfolder so the dynamic `examples/*.py` CI audit does not try to execute them.
+
 ## How it relates to `freqtrade lookahead-analysis`
 
 freqtrade ships its own [lookahead analysis](https://www.freqtrade.io/en/2026.8/lookahead-analysis/). It runs a

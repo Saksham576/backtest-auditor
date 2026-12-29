@@ -52,3 +52,34 @@ def test_severity_and_lookahead_ids():
     m = next(f for f in scan_code(populate('d = dataframe.merge(inf)')) if f.rule == "plain_merge")
     assert m.severity == "medium" and "merge_informative_pair" in m.fix
     assert {"absolute_position", "plain_merge"} <= LOOKAHEAD_RULE_IDS
+
+
+def test_freqtrade_example_strategies(capsys):
+    import json
+    from pathlib import Path
+
+    from backtest_leak_auditor import audit_cli
+
+    root = Path(__file__).resolve().parents[1]
+    leaky = root / "examples" / "freqtrade" / "LeakyStrategy.py"
+    clean = root / "examples" / "freqtrade" / "CleanStrategy.py"
+
+    assert audit_cli.main([str(leaky), "--static-only", "--fail-on", "warning", "--format", "json"]) == 1
+    leaky_report = json.loads(capsys.readouterr().out)["files"][0]
+    assert {f["rule"] for f in leaky_report["static_findings"]} == {
+        "full_sample_statistic",
+        "absolute_position",
+    }
+
+    assert audit_cli.main([str(clean), "--static-only", "--fail-on", "warning", "--format", "json"]) == 0
+    clean_report = json.loads(capsys.readouterr().out)["files"][0]
+    assert clean_report["static_findings"] == []
+
+    assert audit_cli.main([str(root / "examples" / "freqtrade" / "*.py"), "--static-only", "--format", "json"]) == 1
+    both = {Path(f["path"]).name: f["static_findings"] for f in json.loads(capsys.readouterr().out)["files"]}
+    assert set(both) == {"LeakyStrategy.py", "CleanStrategy.py"}
+    assert both["CleanStrategy.py"] == []
+    assert {f["rule"] for f in both["LeakyStrategy.py"]} == {
+        "full_sample_statistic",
+        "absolute_position",
+    }
