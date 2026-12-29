@@ -5,6 +5,8 @@ All notable changes to this project are listed here. Versions follow [Semantic V
 ## [Unreleased]
 
 ### Added
+- Static rule `cheat_on_close` (medium): flags backtrader `set_coc(True)` and `BackBroker(coc=True)`, which fill
+  at the close of the same bar whose close produced the signal. `set_coo(True)` / cheat-on-open is not flagged. (#41)
 - Static rule `forward_asof_merge` (high): flags `merge_asof(direction='forward')` or `'nearest'`, which can
   join a row from after time t onto row t. The default and `direction='backward'` are not flagged. (#40, #42, thanks @arry043)
 - `--ignore RULE[,RULE]` switches static rules off for the whole run (repeatable). Unknown ids and `syntax_error`
