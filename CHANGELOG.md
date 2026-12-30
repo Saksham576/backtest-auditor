@@ -4,7 +4,7 @@ All notable changes to this project are listed here. Versions follow [Semantic V
 
 ## [Unreleased]
 
-## [0.6.0] - 2026-12-29
+## [0.6.0] - 2026-12-30
 
 ### Added
 - Static rule `cheat_on_close` (medium): flags backtrader `set_coc(True)` and `BackBroker(coc=True)`, which fill
