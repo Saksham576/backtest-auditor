@@ -65,6 +65,10 @@ STATIC_RULES: dict[str, dict[str, str]] = {
         "severity": "high",
         "description": "merge_asof(direction='forward'|'nearest') can join a row from after time t onto row t.",
     },
+    "two_sided_filter": {
+        "severity": "high",
+        "description": "Two-sided / zero-phase filter (filtfilt, savgol_filter, hpfilter, bkfilter, seasonal_decompose) reads future rows.",
+    },
     "survivor_universe": {
         "severity": "high",
         "description": "dropna(axis=1) keeps only tickers with a complete history (survivorship bias).",
@@ -387,6 +391,7 @@ def scan_code(code: str) -> list[Finding]:
     out += _pandas_trap_rules(tree, snip)
     out += _scaler_rules(tree, snip)
     out += _split_rules(tree, snip)
+    out += _filter_rules(tree, parents, snip)
     out += _freqtrade_rules(tree, snip)
     out += future_bar_rules(tree, snip)
     # The generic full_sample_statistic finding is kept next to the more specific rules on purpose:
@@ -881,6 +886,45 @@ def _split_rules(tree: ast.AST, snip) -> list[Finding]:
                 "shuffled_split", node.lineno, snip(node),
                 f"{name}() draws random train/test rows, so the model trains on data from after the test rows.",
                 "Use sklearn.model_selection.TimeSeriesSplit for time-ordered data."))
+    return out
+
+
+# ----------------------------------------------------------------------------
+# Two-sided / zero-phase signal and econometric filters
+# ----------------------------------------------------------------------------
+ZERO_PHASE_FILTERS = {"filtfilt", "sosfiltfilt"}
+ECONOMETRIC_TWO_SIDED_FILTERS = {"hpfilter", "bkfilter", "cffilter"}
+CENTERED_SMOOTHERS = {"savgol_filter", "gaussian_filter1d"}
+TWO_SIDED_FILTERS = ZERO_PHASE_FILTERS | ECONOMETRIC_TWO_SIDED_FILTERS | CENTERED_SMOOTHERS
+
+
+def _filter_rules(tree: ast.AST, parents: dict[int, ast.AST], snip) -> list[Finding]:
+    """Zero-phase and two-sided filters combine past and future observations at every row t."""
+    out: list[Finding] = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call) or _in_report_or_window(node, parents):
+            continue
+        name = _callee_name(node)
+        if name in ZERO_PHASE_FILTERS:
+            out.append(_finding(
+                "two_sided_filter", node.lineno, snip(node),
+                f"{name}() runs forward and backward across the series, leaking future rows into row t.",
+                "Use a causal one-sided filter (scipy.signal.lfilter or sosfilt) instead of zero-phase filtering."))
+        elif name in ECONOMETRIC_TWO_SIDED_FILTERS:
+            out.append(_finding(
+                "two_sided_filter", node.lineno, snip(node),
+                f"{name}() is a two-sided filter computed over the full sample, leaking future observations into row t.",
+                "Compute a one-sided expanding-window filter up to t only, or use a trailing EMA / rolling trend."))
+        elif name in CENTERED_SMOOTHERS:
+            out.append(_finding(
+                "two_sided_filter", node.lineno, snip(node),
+                f"{name}() applies a symmetric centred window that uses observations after row t.",
+                "Use a causal trailing filter (.rolling(n) / .ewm(span=n)) or run it inside .rolling(n).apply(...) taking the last element."))
+        elif name == "seasonal_decompose" and not _is_false(_kw(node, "two_sided")):
+            out.append(_finding(
+                "two_sided_filter", node.lineno, snip(node),
+                "seasonal_decompose() uses a two-sided centred moving average by default, reading future observations.",
+                "Pass two_sided=False so seasonal_decompose() uses a trailing moving average."))
     return out
 
 
