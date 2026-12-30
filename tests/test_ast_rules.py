@@ -239,6 +239,7 @@ def test_static_rules_catalog_matches_scan_code():
         "x = close.rolling(10, center=True).mean()",
         "x = close.bfill()",
         "x = pd.merge_asof(prices, earnings, on='date', direction='forward')",
+        "from scipy.signal import filtfilt\nx = filtfilt(b, a, close)",
         "x = close.dropna(axis=1)",
         "class S:\n    def populate_indicators(self, df, meta):\n        x = df.iloc[-1]\n        y = df.merge(other)\n",
         "x = close.interpolate()",
@@ -406,3 +407,30 @@ def test_iloc_last_row_inside_a_type_check_is_not_absolute_position():
         "        return df\n")
     found = [f for f in scan_code(code) if f.rule == "absolute_position"]
     assert [f.line for f in found] == [5]
+
+
+@pytest.mark.parametrize("code", [
+    "from scipy.signal import filtfilt\nsmooth = filtfilt(b, a, close)",
+    "import scipy.signal as sig\nsmooth = sig.sosfiltfilt(sos, close)",
+    "from scipy.signal import savgol_filter\nsmooth = savgol_filter(close, 11, 2)",
+    "from scipy.ndimage import gaussian_filter1d\nsmooth = gaussian_filter1d(close, sigma=3)",
+    "import statsmodels.api as sm\ncycle, trend = sm.tsa.filters.hpfilter(close, lamb=1600)",
+    "from statsmodels.tsa.filters.bk_filter import bkfilter\ncycle = bkfilter(close)",
+    "from statsmodels.tsa.filters.cf_filter import cffilter\ncycle, trend = cffilter(close)",
+    "from statsmodels.tsa.seasonal import seasonal_decompose\nres = seasonal_decompose(close, period=12)",
+])
+def test_two_sided_filters_are_high(code):
+    f = next(f for f in scan_code(code) if f.rule == "two_sided_filter")
+    assert f.severity == "high" and f.fix
+    assert "two_sided_filter" in LOOKAHEAD_RULE_IDS
+
+
+@pytest.mark.parametrize("code", [
+    "from scipy.signal import lfilter\nsmooth = lfilter(b, a, close)",
+    "import scipy.signal as sig\nsmooth = sig.sosfilt(sos, close)",
+    "from statsmodels.tsa.seasonal import seasonal_decompose\nres = seasonal_decompose(close, period=12, two_sided=False)",
+    "from scipy.signal import savgol_filter\nsmooth = close.rolling(30).apply(lambda w: savgol_filter(w, 11, 2)[-1])",
+    "plt.plot(hpfilter(close)[1])",
+])
+def test_causal_filters_and_trailing_window_lambdas_not_flagged(code):
+    assert "two_sided_filter" not in rules(code)

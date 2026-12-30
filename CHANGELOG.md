@@ -4,6 +4,13 @@ All notable changes to this project are listed here. Versions follow [Semantic V
 
 ## [Unreleased]
 
+### Added
+- Static rule `two_sided_filter` (high): flags zero-phase and two-sided filters (`filtfilt`, `sosfiltfilt`,
+  `savgol_filter`, `gaussian_filter1d`, `hpfilter`, `bkfilter`, `cffilter`, and `seasonal_decompose` without
+  `two_sided=False`), which combine past and future rows at every date. Causal filters (`lfilter`, `sosfilt`,
+  `seasonal_decompose(..., two_sided=False)`) and calls inside trailing `.rolling()/.expanding().apply()` lambdas
+  are not flagged.
+
 ## [0.6.0] - 2026-12-30
 
 ### Added

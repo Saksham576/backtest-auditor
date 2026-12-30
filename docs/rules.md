@@ -9,6 +9,7 @@
 | `centered_window` | high | rolling(center=True) averages over future observations. |
 | `backward_fill` | high | .bfill() / .backfill() / method='bfill'\|'nearest' copies future values backwards in time. |
 | `forward_asof_merge` | high | merge_asof(direction='forward'\|'nearest') can join a row from after time t onto row t. |
+| `two_sided_filter` | high | Two-sided / zero-phase filter (filtfilt, savgol_filter, hpfilter, bkfilter, seasonal_decompose) reads future rows. |
 | `survivor_universe` | high | dropna(axis=1) keeps only tickers with a complete history (survivorship bias). |
 | `absolute_position` | high | Absolute .iloc/.iat row index inside a freqtrade populate_* function reads a fixed candle. |
 | `interpolation` | medium | .interpolate() uses future valid values to fill gaps. |
