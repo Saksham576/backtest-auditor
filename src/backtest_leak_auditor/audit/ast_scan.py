@@ -181,6 +181,7 @@ def _chain_names(node: ast.AST) -> list[str]:
 
 WINDOW_METHODS = {"rolling", "expanding", "ewm", "groupby", "resample", "cummax", "cummin", "cumsum"}
 FULL_SAMPLE_STATS = {"mean", "std", "var", "median", "min", "max", "quantile", "sum", "skew", "kurt"}
+NUMPY_FULL_SAMPLE_STATS = {"mean", "std", "var", "median", "min", "max", "nanmean", "nanstd", "percentile", "quantile"}
 
 # Calls whose arguments only report a number (printed, logged, plotted, or bounds of a date index), so a
 # full-sample statistic inside them cannot reach a signal.
@@ -299,6 +300,13 @@ def scan_code(code: str) -> list[Finding]:
 
     out: list[Finding] = []
     label_calls = _label_context_calls(tree)
+    numpy_aliases = {
+        alias.asname or alias.name
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Import)
+        for alias in node.names
+        if alias.name == "numpy"
+    }
     parents = _parents(tree)
     for node in ast.walk(tree):
         if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute):
@@ -330,6 +338,32 @@ def scan_code(code: str) -> list[Finding]:
                     "negative_roll", node.lineno, snip(node),
                     "np.roll() with a negative shift pulls FUTURE rows into row t.",
                     "Use a lag such as .shift(1), which leaves NaN at the start instead of wrapping rows around."))
+
+        if (
+            isinstance(node.func.value, ast.Name)
+            and node.func.value.id in numpy_aliases
+            and attr in NUMPY_FULL_SAMPLE_STATS
+        ):
+            axis = _kw(node, "axis")
+            axis_is_zero = isinstance(axis, ast.Constant) and axis.value == 0
+            axis_is_omitted = axis is None
+            data_arg = node.args[0] if node.args else None
+            required_args = 2 if attr in {"percentile", "quantile"} else 1
+            valid_arity = len(node.args) >= required_args and (
+                attr in {"percentile", "quantile"} or len(node.args) == 1
+            )
+            if (
+                data_arg is not None
+                and valid_arity
+                and (axis_is_omitted or axis_is_zero)
+                and not isinstance(data_arg, (ast.List, ast.Tuple, ast.Set))
+                and not _in_report_or_window(node, parents)
+            ):
+                out.append(_finding(
+                    "full_sample_statistic", node.lineno, snip(node),
+                    f"numpy.{attr}() over the time axis uses the whole sample, including the future.",
+                    f"Use a trailing estimate (for example, an expanding or rolling {attr}) "
+                    "or a cross-sectional one (axis=1)."))
 
         reach = _centered_reach(node) if attr == "rolling" and _is_true(_kw(node, "center")) else None
         if attr == "rolling" and _is_true(_kw(node, "center")) and (reach is None or _later_shift(node, parents) < reach):
