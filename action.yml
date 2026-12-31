@@ -1,5 +1,5 @@
 name: "Backtest Auditor"
-description: "Deterministic look-ahead / survivorship audit of trading-strategy code (generate_signals(data) -> weights). No LLM or API key needed."
+description: "Catch look-ahead bias, survivorship bias and overfitting in trading-strategy code. Deterministic, no LLM or API key."
 author: "taku629"
 branding:
   icon: "shield"
