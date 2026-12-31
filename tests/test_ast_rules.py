@@ -392,6 +392,29 @@ def test_full_sample_statistic_still_flagged_outside_reports(code):
 
 
 @pytest.mark.parametrize("code", [
+    "import numpy as np\nz = np.mean(close)",
+    "import numpy as np\nz = np.mean(close, axis=0)",
+    "import numpy\nz = numpy.nanstd(ret, ddof=1)",
+    "import numpy as np\nthreshold = np.percentile(ret, 99)",
+    "import numpy as np\nthreshold = np.quantile(ret, 0.95, axis=0)",
+])
+def test_numpy_full_sample_statistics_are_flagged(code):
+    assert "full_sample_statistic" in rules(code)
+
+
+@pytest.mark.parametrize("code", [
+    "import numpy as np\nz = np.mean(close, axis=1)",
+    "import numpy as np\nz = np.mean([1, 2, 3])",
+    "import numpy as np\nprint(np.std(ret))",
+    "import numpy as np\nz = close.rolling(20).apply(lambda w: np.mean(w))",
+    "import numpy as np\nz = np.percentile(ret, 99, axis=1)",
+    "import math\nz = math.mean(close)",
+])
+def test_numpy_full_sample_statistics_are_skipped_when_safe_or_unrelated(code):
+    assert "full_sample_statistic" not in rules(code)
+
+
+@pytest.mark.parametrize("code", [
     "r = high.rolling(window=5, center=True).apply(f, raw=True).shift(2)",
     "r = high.rolling(4, center=True).max().shift(1)",
     "r = high.rolling(5, center=True).max().shift(3)",
