@@ -5,6 +5,9 @@ All notable changes to this project are listed here. Versions follow [Semantic V
 ## [Unreleased]
 
 ### Added
+- `full_sample_statistic` also catches whole-series NumPy reductions (`mean`, `std`, `var`, `median`, `min`, `max`, `nanmean`,
+  `nanstd`, `percentile`, and `quantile`) when NumPy is imported as `np` or `numpy`, while skipping cross-sectional
+  (`axis=1`), literal-list, reporting, and trailing-window forms.
 - Static rule `two_sided_filter` (high): flags zero-phase and two-sided filters (`filtfilt`, `sosfiltfilt`,
   `savgol_filter`, `gaussian_filter1d`, `hpfilter`, `bkfilter`, `cffilter`, and `seasonal_decompose` without
   `two_sided=False`), which combine past and future rows at every date. Causal filters (`lfilter`, `sosfilt`,
